@@ -1,0 +1,6 @@
+{
+  "tags": ["project"],
+  "ports": {
+    "app": 3000
+  }
+}

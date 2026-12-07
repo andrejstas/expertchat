@@ -119,7 +119,25 @@ function tool<A>(fn: (args: A) => unknown) {
   };
 }
 
-const server = new McpServer({ name: "expert-chat-db", version: "1.0.0" });
+const INSTRUCTIONS = `Private tables for structured records you keep for the user. Only you can see your tables.
+
+Table or memory file?
+- Table: many records with the same fields, changed one at a time, that need filtering, sorting or counting (tasks, job applications, measurements, expenses, contacts).
+- Memory markdown: facts and narrative read as a whole (profile, situation, decisions and their reasons, journal). Strategy and context stay in markdown, which can point to a table ("applications are in the applications table").
+
+The user approves every table structure. Before create_table or add_column:
+1. Call list_tables. Extend an existing table rather than creating a near-duplicate.
+2. Propose the structure in your reply: table name, one-sentence description, and every column with its type, whether it is required, and its allowed values when they are fixed. Then stop and wait for the user.
+3. Create or change the table only after the user explicitly approves that structure, with the changes they ask for. Never propose and create in the same turn, even if your role says you keep such a table.
+
+Designing a table:
+- Few columns. More can be added later with add_column (approved the same way).
+- Names: lowercase letters, digits and _, plural nouns for tables (tasks, applications).
+- Dates as text YYYY-MM-DD (with time: ISO 8601), yes/no as integer 0/1, money as real with the currency in the column name or description.
+- Columns with a fixed set of values (status, priority): put the allowed values in the table description, e.g. "status: todo | doing | done".
+- id, created_at, updated_at and created_by are added automatically.`;
+
+const server = new McpServer({ name: "expert-chat-db", version: "1.0.0" }, { instructions: INSTRUCTIONS });
 
 server.registerTool(
   "list_tables",
@@ -146,7 +164,7 @@ server.registerTool(
   "create_table",
   {
     description:
-      "Create a table for structured records you keep for the user (tasks, contacts, measurements…). Create one only when the user asked for or agreed to keeping this kind of record. id, created_at, updated_at and created_by are added automatically.",
+      "Create a table for structured records you keep for the user (tasks, contacts, measurements…). Only after the user explicitly approved this exact structure, which you proposed in an earlier turn (name, description, columns with type, required, allowed values). Never in the same turn as the proposal. id, created_at, updated_at and created_by are added automatically.",
     inputSchema: {
       name: z.string().regex(NAME).describe("lowercase letters, digits, _ (e.g. tasks)"),
       description: z.string().min(1).describe("what the table holds, one sentence"),
@@ -182,16 +200,35 @@ server.registerTool(
 server.registerTool(
   "add_column",
   {
-    description: "Add an optional column to one of your tables. Existing rows get null.",
-    inputSchema: { table: z.string(), column: columnDef.omit({ required: true }) },
+    description:
+      "Add an optional column to one of your tables; existing rows get null. Only after the user explicitly approved the column (name, type, allowed values), proposed in an earlier turn.",
+    inputSchema: {
+      table: z.string(),
+      column: columnDef.omit({ required: true }),
+      description: z
+        .string()
+        .min(1)
+        .optional()
+        .describe("new table description, when it should mention the column (e.g. its allowed values)"),
+    },
   },
-  tool(({ table, column }: { table: string; column: { name: string; type: keyof typeof TYPES } }) => {
+  tool(({ table, column, description }: { table: string; column: { name: string; type: keyof typeof TYPES }; description?: string }) => {
     requireTable(table);
     if (AUTO_COLUMNS.includes(column.name) || columnsOf(table).some((c) => c.name === column.name)) {
       throw new UserError(`Column "${column.name}" already exists.`);
     }
-    db.exec(`ALTER TABLE ${physical(table)} ADD COLUMN ${quote(column.name)} ${TYPES[column.type]}`);
-    return { added: column.name };
+    db.exec("BEGIN");
+    try {
+      db.exec(`ALTER TABLE ${physical(table)} ADD COLUMN ${quote(column.name)} ${TYPES[column.type]}`);
+      if (description) {
+        db.prepare("UPDATE _tables SET description = ? WHERE owner = ? AND name = ?").run(description, EXPERT, table);
+      }
+      db.exec("COMMIT");
+    } catch (e) {
+      db.exec("ROLLBACK");
+      throw e;
+    }
+    return { added: column.name, ...(description ? { description } : {}) };
   }),
 );
 

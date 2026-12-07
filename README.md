@@ -83,7 +83,7 @@ Experts can use any [MCP](https://modelcontextprotocol.io) server: your own scri
 
 Changes apply from the next message, no restart. Local (stdio) servers get the calling expert's id in the `EXPERT_CHAT_EXPERT_ID` environment variable.
 
-One tool ships with the app: **`db`**. With `tools: [db]` an expert keeps structured records (tasks, contacts, measurements…) in its own tables in `data/db.sqlite`. It creates the tables itself when you ask it to keep something; they're private to that expert, and it can only reach them through the tool, never with raw SQL.
+One tool ships with the app: **`db`**. With `tools: [db]` an expert keeps structured records (tasks, contacts, measurements…) in its own tables in `data/db.sqlite`. It designs the tables itself, but always shows you the structure first (columns, types, allowed values) and creates or changes a table only after you approve it. Tables are private to that expert, and it can only reach them through the tool, never with raw SQL.
 
 ## Security
 

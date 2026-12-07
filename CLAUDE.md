@@ -30,7 +30,7 @@ app/
       list, get, create, append, edit, rename, delete, search, effort
     experts/              # expert listing; draft (Claude writes prompt from a brief), create
     memory/
-      list, file          # memory inventory + per-file GET/PUT (readonly/* refused)
+      list, file, search  # memory inventory + per-file GET/PUT (readonly/* refused) + full-text search
     settings/             # GET/PATCH global settings (expert model, chime)
     usage/                # local usage tracking + sync calibration
     attachments/
@@ -44,7 +44,8 @@ public/icon.svg           # default favicon (not app/icon.svg — file-based ico
 components/
   ChatPanel.tsx           # main chat UI (state machine for messages, edits, attachments, ⌘K)
   ExpertSidebar.tsx       # left sidebar with experts + chat list (footer: usage + VM stats)
-  MemoryPanel.tsx         # right resizable panel with memory files + inline editor
+  MemoryPanel.tsx         # right resizable panel with memory files, search + inline editor
+  highlight.tsx           # <mark>s query matches (⌘K palette + memory search)
   Message.tsx             # one chat bubble (memoised); routes ```ics / ```mermaid to special blocks
   MessageActivity.tsx     # collapsible thinking + tool input/result strip above assistant bubbles
   IcsBlock.tsx            # renders ```ics blocks as "Add to Calendar" cards

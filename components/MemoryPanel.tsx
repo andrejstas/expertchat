@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { expertColorClasses } from "@/lib/expertColor";
+import { highlight } from "./highlight";
 
 const MIN_WIDTH = 260;
 const MAX_WIDTH = 720;
@@ -65,7 +66,36 @@ export default function MemoryPanel({
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const [isResizing, setIsResizing] = useState(false);
   const dragStateRef = useRef<{ startX: number; startWidth: number } | null>(null);
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<Map<string, string> | null>(null);
   const colors = expertColorClasses(expertId);
+  const q = query.trim();
+
+  useEffect(() => {
+    setQuery("");
+  }, [expertId]);
+
+  useEffect(() => {
+    if (!q) {
+      setHits(null);
+      return;
+    }
+    let cancelled = false;
+    const t = setTimeout(() => {
+      fetch(`/api/memory/search?expertId=${encodeURIComponent(expertId)}&q=${encodeURIComponent(q)}`)
+        .then((r) => r.json())
+        .then((j: { hits: { relativePath: string; snippet: string }[] }) => {
+          if (!cancelled) setHits(new Map(j.hits.map((h) => [h.relativePath, h.snippet])));
+        })
+        .catch(() => {
+          if (!cancelled) setHits(new Map());
+        });
+    }, 150);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [expertId, q, data]);
 
   useEffect(() => {
     const saved = window.localStorage.getItem(STORAGE_KEY);
@@ -176,7 +206,8 @@ export default function MemoryPanel({
     journal: [],
     archived: [],
   };
-  for (const f of data?.files ?? []) grouped[f.category].push(f);
+  const visibleFiles = (data?.files ?? []).filter((f) => !q || !hits || hits.has(f.relativePath));
+  for (const f of visibleFiles) grouped[f.category].push(f);
 
   return (
     <aside
@@ -303,7 +334,22 @@ export default function MemoryPanel({
             <div className="text-[10.5px] mt-2 font-mono text-ink-500 break-all">{data.memoryDir}</div>
           </div>
         ) : (
-          (["readonly", "editable", "journal", "archived"] as const).map((cat) => {
+          <>
+          <div className="px-3 pt-3">
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") { e.preventDefault(); setQuery(""); }
+              }}
+              placeholder="Search memory…"
+              className="w-full bg-ink-900 border border-ink-800 focus:border-accent-500/50 rounded-lg px-2.5 py-1.5 text-[12.5px] text-ink-100 placeholder:text-ink-500 focus:outline-none transition"
+            />
+          </div>
+          {q && hits && visibleFiles.length === 0 && (
+            <div className="p-5 text-[13px] text-ink-400">No matches.</div>
+          )}
+          {(["readonly", "editable", "journal", "archived"] as const).map((cat) => {
             const files = grouped[cat];
             if (files.length === 0) return null;
             return (
@@ -317,9 +363,11 @@ export default function MemoryPanel({
                     {files.length}
                   </span>
                 </div>
-                <div className="px-2 pb-1 mb-1 text-[10.5px] text-ink-500 leading-snug">
-                  {CATEGORY_HINT[cat]}
-                </div>
+                {!q && (
+                  <div className="px-2 pb-1 mb-1 text-[10.5px] text-ink-500 leading-snug">
+                    {CATEGORY_HINT[cat]}
+                  </div>
+                )}
                 <div className="space-y-0.5">
                   {files.map((f) => (
                     <button
@@ -329,13 +377,17 @@ export default function MemoryPanel({
                     >
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="text-[12.5px] text-ink-100 font-medium truncate transition">
-                          {f.name}
+                          {highlight(f.name, q)}
                         </span>
                         <span className="text-[9.5px] text-ink-500 font-mono shrink-0">
                           {(f.size / 1024).toFixed(1)} KB
                         </span>
                       </div>
-                      {f.preview && (
+                      {q && hits?.get(f.relativePath) ? (
+                        <div className="text-[11px] text-ink-400 line-clamp-2 mt-0.5">
+                          {highlight(hits.get(f.relativePath)!, q)}
+                        </div>
+                      ) : f.preview && (
                         <div className="text-[11px] text-ink-400 line-clamp-1 mt-0.5">{f.preview}</div>
                       )}
                     </button>
@@ -343,7 +395,8 @@ export default function MemoryPanel({
                 </div>
               </div>
             );
-          })
+          })}
+          </>
         )}
         {openLoading && <div className="p-3 text-xs text-ink-500">Loading file…</div>}
       </div>

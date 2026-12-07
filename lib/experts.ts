@@ -90,6 +90,34 @@ export async function loadMemoryInventory(memoryDir: string | null): Promise<Mem
   return out;
 }
 
+export interface MemorySearchHit {
+  relativePath: string;
+  // Text around the first match in the file body; empty when only the file name matches.
+  snippet: string;
+}
+
+export async function searchMemory(memoryDir: string | null, query: string): Promise<MemorySearchHit[]> {
+  const q = query.trim().toLowerCase();
+  if (!memoryDir || !q) return [];
+  const hits: MemorySearchHit[] = [];
+  for (const f of await loadMemoryInventory(memoryDir)) {
+    const body = matter(await fs.readFile(f.absolutePath, "utf-8")).content;
+    const idx = body.toLowerCase().indexOf(q);
+    if (idx === -1) {
+      if (f.name.toLowerCase().includes(q)) hits.push({ relativePath: f.relativePath, snippet: "" });
+      continue;
+    }
+    const start = Math.max(0, idx - 40);
+    const end = Math.min(body.length, idx + q.length + 80);
+    const snippet = body.slice(start, end).replace(/\s+/g, " ").trim();
+    hits.push({
+      relativePath: f.relativePath,
+      snippet: (start > 0 ? "…" : "") + snippet + (end < body.length ? "…" : ""),
+    });
+  }
+  return hits;
+}
+
 export function isPathInsideMemoryDir(memoryDir: string, candidate: string): boolean {
   const norm = path.resolve(candidate);
   const base = path.resolve(memoryDir);

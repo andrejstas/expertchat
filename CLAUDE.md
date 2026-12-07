@@ -101,7 +101,7 @@ chats/<id>/               # auto-created: <chatId>.jsonl + .attachments/ per cha
 
 ## Commands
 
-- `npm run prod` — the everyday way to run it: production server on port 3000, built into `.next-prod`, rebuilt only when code changed since the last build. Code edits show up after restarting it (experts/memory are read at runtime, no rebuild needed).
+- `npm run prod` — the everyday way to run it: production server on port 3000, built into `.next-prod` only when there is no build yet. Code edits show up after `npm run rebuild` (the Rebuild button in the Dev dashboard) and a restart (experts/memory are read at runtime, no rebuild needed).
 - `npm run dev` — dev server on port 3000 (hot reload, much slower). Both use port 3000; `npm run prod` stops a running dev server first.
 - `npx tsc --noEmit` — type check (no build artifacts).
 

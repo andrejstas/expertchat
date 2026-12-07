@@ -34,7 +34,7 @@ npm run prod      # production server on http://localhost:3000
 # or: npm run dev # dev server with hot reload (slower)
 ```
 
-`npm run prod` rebuilds only when the code changed since the last build. Experts and memory are read at runtime, so editing them needs no rebuild.
+`npm run prod` builds only when there is no build yet. After code changes, run `npm run rebuild` and restart it. Experts and memory are read at runtime, so editing them needs no rebuild.
 
 ## Your data
 

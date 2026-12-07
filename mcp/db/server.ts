@@ -3,13 +3,18 @@
 // EXPERT_CHAT_EXPERT_ID, so ownership is enforced here, not by the model.
 // No raw SQL: table and column names are checked against the registry and
 // PRAGMA table_info, values are always bound parameters.
+import fs from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { restoreFromDump, writeDump } from "./dump.ts";
 
 const EXPERT = process.env.EXPERT_CHAT_EXPERT_ID ?? "";
 const DB_PATH = process.env.EXPERT_CHAT_DB_PATH ?? "";
+// Optional: text dump rewritten after every write; the database is rebuilt from it
+// when db.sqlite is missing (e.g. data/ freshly cloned on another machine).
+const DUMP_PATH = process.env.EXPERT_CHAT_DB_DUMP_PATH ?? "";
 // Same rule as lib/expertId.ts. Expert ids have no "_", so in "<expert>__<table>"
 // the first "_" always ends the owner and two owners can never map to one name.
 if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(EXPERT) || !DB_PATH) {
@@ -17,6 +22,9 @@ if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(EXPERT) || !DB_PATH) {
   process.exit(1);
 }
 
+if (DUMP_PATH && !fs.existsSync(DB_PATH) && fs.existsSync(DUMP_PATH)) {
+  restoreFromDump(DB_PATH, DUMP_PATH);
+}
 const db = new DatabaseSync(DB_PATH);
 db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
 db.exec(`CREATE TABLE IF NOT EXISTS _tables (
@@ -105,12 +113,25 @@ function result(value: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(value) }] };
 }
 
+// The write is already committed when the dump fails, so report it on stderr
+// instead of failing the call (the model would retry and write twice).
+function dumpAfterWrite(): void {
+  if (!DUMP_PATH) return;
+  try {
+    writeDump(db, DUMP_PATH);
+  } catch (e) {
+    console.error(`db server: could not write ${DUMP_PATH}: ${(e as Error).message}`);
+  }
+}
+
 // Expected problems (unknown table, bad column, constraint violations) go back to
 // the model as tool errors it can fix; anything else is a bug and is rethrown.
-function tool<A>(fn: (args: A) => unknown) {
+function tool<A>(fn: (args: A) => unknown, { writes = false } = {}) {
   return async (args: A) => {
     try {
-      return result(fn(args));
+      const value = fn(args);
+      if (writes) dumpAfterWrite();
+      return result(value);
     } catch (e) {
       const known = e instanceof UserError || (e as { code?: string }).code === "ERR_SQLITE_ERROR";
       if (!known) throw e;
@@ -194,7 +215,7 @@ server.registerTool(
       throw e;
     }
     return { created: name };
-  }),
+  }, { writes: true }),
 );
 
 server.registerTool(
@@ -229,7 +250,7 @@ server.registerTool(
       throw e;
     }
     return { added: column.name, ...(description ? { description } : {}) };
-  }),
+  }, { writes: true }),
 );
 
 server.registerTool(
@@ -259,7 +280,7 @@ server.registerTool(
       throw e;
     }
     return { inserted: ids };
-  }),
+  }, { writes: true }),
 );
 
 server.registerTool(
@@ -315,7 +336,7 @@ server.registerTool(
       .prepare(`UPDATE ${physical(table)} SET ${assignments}${w.sql}`)
       .run(...keys.map((k) => bind(set[k])), now(), ...w.params);
     return { updated: Number(r.changes) };
-  }),
+  }, { writes: true }),
 );
 
 server.registerTool(
@@ -329,7 +350,7 @@ server.registerTool(
     const w = whereClause(table, where);
     const r = db.prepare(`DELETE FROM ${physical(table)}${w.sql}`).run(...w.params);
     return { deleted: Number(r.changes) };
-  }),
+  }, { writes: true }),
 );
 
 await server.connect(new StdioServerTransport());

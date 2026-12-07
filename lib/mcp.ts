@@ -12,7 +12,10 @@ const BUILTIN_SERVERS: Record<string, () => ServerConfig> = {
     command: process.execPath,
     // --no-warnings: node:sqlite and type stripping print ExperimentalWarnings.
     args: ["--no-warnings", path.join(process.cwd(), "mcp", "db", "server.ts")],
-    env: { EXPERT_CHAT_DB_PATH: path.join(DATA_DIR, "db.sqlite") },
+    env: {
+      EXPERT_CHAT_DB_PATH: path.join(DATA_DIR, "db.sqlite"),
+      EXPERT_CHAT_DB_DUMP_PATH: path.join(DATA_DIR, "db.sql"),
+    },
   }),
 };
 

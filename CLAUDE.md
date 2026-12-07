@@ -30,7 +30,7 @@ app/
       list, get, create, append, edit, rename, delete, search, effort
     experts/              # expert listing; draft (Claude writes prompt from a brief), create
     memory/
-      list, file, search  # memory inventory + per-file GET/PUT (readonly/* refused) + full-text search
+      list, file, search  # memory inventory + per-file GET/PUT (archived/* refused; readonly/* editable by the user) + full-text search
     settings/             # GET/PATCH global settings (expert model, chime)
     usage/                # local usage tracking + sync calibration
     attachments/

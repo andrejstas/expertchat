@@ -198,7 +198,7 @@ export default function MemoryPanel({
     }
   }
 
-  const isReadonly = (openFile?.path.startsWith("readonly/") || openFile?.path.startsWith("archived/")) ?? false;
+  const isReadonly = openFile?.path.startsWith("archived/") ?? false;
 
   const grouped: Record<MemoryFileMeta["category"], MemoryFileMeta[]> = {
     readonly: [],

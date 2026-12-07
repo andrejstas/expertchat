@@ -51,10 +51,10 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ error: "path not allowed" }, { status: 403 });
   }
 
-  // Block writes to readonly/ and archived/ categories — that's the contract.
+  // readonly/ is read-only for the expert, not for the user; archived/ stays frozen.
   const norm = relativePath.replace(/\\/g, "/");
-  if (norm.startsWith("readonly/") || norm.startsWith("archived/")) {
-    return NextResponse.json({ error: `${norm.split("/")[0]}/ files cannot be edited from UI` }, { status: 403 });
+  if (norm.startsWith("archived/")) {
+    return NextResponse.json({ error: "archived/ files cannot be edited from UI" }, { status: 403 });
   }
 
   await fs.mkdir(path.dirname(abs), { recursive: true });

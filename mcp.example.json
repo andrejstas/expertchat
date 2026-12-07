@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "my-tools": {
+      "command": "node",
+      "args": ["/absolute/path/to/my-mcp-server.js"]
+    },
+    "remote-tools": {
+      "type": "http",
+      "url": "https://example.com/mcp"
+    }
+  }
+}

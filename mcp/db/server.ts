@@ -1,0 +1,293 @@
+// Built-in "db" MCP server: structured tables an expert owns, in one SQLite file.
+// The app spawns one process per expert turn (lib/mcp.ts) with the caller's id in
+// EXPERT_CHAT_EXPERT_ID, so ownership is enforced here, not by the model.
+// No raw SQL: table and column names are checked against the registry and
+// PRAGMA table_info, values are always bound parameters.
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { z } from "zod";
+
+const EXPERT = process.env.EXPERT_CHAT_EXPERT_ID ?? "";
+const DB_PATH = process.env.EXPERT_CHAT_DB_PATH ?? "";
+// Same rule as lib/expertId.ts. Expert ids have no "_", so in "<expert>__<table>"
+// the first "_" always ends the owner and two owners can never map to one name.
+if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(EXPERT) || !DB_PATH) {
+  console.error("db server: EXPERT_CHAT_EXPERT_ID and EXPERT_CHAT_DB_PATH are required");
+  process.exit(1);
+}
+
+const db = new DatabaseSync(DB_PATH);
+db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
+db.exec(`CREATE TABLE IF NOT EXISTS _tables (
+  owner TEXT NOT NULL,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (owner, name)
+) STRICT`);
+
+const NAME = /^[a-z][a-z0-9_]{0,39}$/;
+const AUTO_COLUMNS = ["id", "created_at", "updated_at", "created_by"];
+const TYPES = { text: "TEXT", integer: "INTEGER", real: "REAL" } as const;
+const MAX_ROWS = 500;
+
+type Scalar = string | number | boolean | null;
+
+const quote = (ident: string) => `"${ident.replace(/"/g, '""')}"`;
+const physical = (table: string) => quote(`${EXPERT}__${table}`);
+const now = () => new Date().toISOString();
+const bind = (v: Scalar): SQLInputValue => (typeof v === "boolean" ? (v ? 1 : 0) : v);
+
+class UserError extends Error {}
+
+function ownTables(): string[] {
+  return (db.prepare("SELECT name FROM _tables WHERE owner = ? ORDER BY name").all(EXPERT) as { name: string }[])
+    .map((r) => r.name);
+}
+
+function requireTable(table: string): void {
+  if (!db.prepare("SELECT 1 FROM _tables WHERE owner = ? AND name = ?").get(EXPERT, table)) {
+    const mine = ownTables();
+    throw new UserError(`No table "${table}". Your tables: ${mine.length ? mine.join(", ") : "none yet"}.`);
+  }
+}
+
+interface ColumnInfo { name: string; type: string; notnull: number }
+
+function columnsOf(table: string): ColumnInfo[] {
+  return db.prepare(`PRAGMA table_info(${physical(table)})`).all() as unknown as ColumnInfo[];
+}
+
+function checkColumns(table: string, names: string[], { writable }: { writable: boolean }): void {
+  const known = columnsOf(table).map((c) => c.name);
+  for (const n of names) {
+    if (!known.includes(n)) throw new UserError(`Table "${table}" has no column "${n}". Columns: ${known.join(", ")}.`);
+    if (writable && AUTO_COLUMNS.includes(n)) throw new UserError(`"${n}" is set automatically.`);
+  }
+}
+
+const scalar = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+const columnDef = z.object({
+  name: z.string().regex(NAME).describe("lowercase letters, digits, _"),
+  type: z.enum(["text", "integer", "real"]).describe("dates as ISO text (YYYY-MM-DD), booleans as integer 0/1"),
+  required: z.boolean().optional(),
+});
+const condition = z.object({
+  column: z.string(),
+  op: z.enum(["=", "!=", "<", "<=", ">", ">=", "like", "in", "is_null", "not_null"]),
+  value: z.union([scalar, z.array(scalar)]).optional().describe('array for "in"; omit for is_null / not_null'),
+});
+type Condition = z.infer<typeof condition>;
+
+function whereClause(table: string, where: Condition[]): { sql: string; params: SQLInputValue[] } {
+  checkColumns(table, where.map((c) => c.column), { writable: false });
+  const parts: string[] = [];
+  const params: SQLInputValue[] = [];
+  for (const c of where) {
+    const col = quote(c.column);
+    if (c.op === "is_null" || c.op === "not_null") {
+      parts.push(`${col} IS ${c.op === "is_null" ? "" : "NOT "}NULL`);
+    } else if (c.op === "in") {
+      if (!Array.isArray(c.value) || c.value.length === 0) throw new UserError(`"in" needs a non-empty array value.`);
+      parts.push(`${col} IN (${c.value.map(() => "?").join(", ")})`);
+      params.push(...c.value.map(bind));
+    } else {
+      if (c.value === undefined || Array.isArray(c.value)) throw new UserError(`"${c.op}" needs a single value.`);
+      parts.push(`${col} ${c.op === "like" ? "LIKE" : c.op} ?`);
+      params.push(bind(c.value));
+    }
+  }
+  return { sql: parts.length ? ` WHERE ${parts.join(" AND ")}` : "", params };
+}
+
+function result(value: unknown) {
+  return { content: [{ type: "text" as const, text: JSON.stringify(value, null, 1) }] };
+}
+
+// Expected problems (unknown table, bad column, constraint violations) go back to
+// the model as tool errors it can fix; anything else is a bug and is rethrown.
+function tool<A>(fn: (args: A) => unknown) {
+  return async (args: A) => {
+    try {
+      return result(fn(args));
+    } catch (e) {
+      const known = e instanceof UserError || (e as { code?: string }).code === "ERR_SQLITE_ERROR";
+      if (!known) throw e;
+      return { content: [{ type: "text" as const, text: `Error: ${(e as Error).message}` }], isError: true };
+    }
+  };
+}
+
+const server = new McpServer({ name: "expert-chat-db", version: "1.0.0" });
+
+server.registerTool(
+  "list_tables",
+  {
+    description:
+      "List your tables with their description, columns and row count. Your tables are private: other experts can't see them.",
+    inputSchema: {},
+  },
+  tool(() =>
+    ownTables().map((name) => {
+      const meta = db.prepare("SELECT description FROM _tables WHERE owner = ? AND name = ?").get(EXPERT, name) as { description: string };
+      const { n } = db.prepare(`SELECT count(*) AS n FROM ${physical(name)}`).get() as { n: number };
+      return {
+        name,
+        description: meta.description,
+        columns: columnsOf(name).map((c) => ({ name: c.name, type: c.type.toLowerCase(), required: c.notnull === 1 })),
+        rows: n,
+      };
+    }),
+  ),
+);
+
+server.registerTool(
+  "create_table",
+  {
+    description:
+      "Create a table for structured records you keep for the user (tasks, contacts, measurements…). Create one only when the user asked for or agreed to keeping this kind of record. id, created_at, updated_at and created_by are added automatically.",
+    inputSchema: {
+      name: z.string().regex(NAME).describe("lowercase letters, digits, _ (e.g. tasks)"),
+      description: z.string().min(1).describe("what the table holds, one sentence"),
+      columns: z.array(columnDef).min(1),
+    },
+  },
+  tool(({ name, description, columns }: { name: string; description: string; columns: z.infer<typeof columnDef>[] }) => {
+    if (ownTables().includes(name)) throw new UserError(`Table "${name}" already exists.`);
+    const names = columns.map((c) => c.name);
+    const clash = names.find((n) => AUTO_COLUMNS.includes(n));
+    if (clash) throw new UserError(`"${clash}" is added automatically; leave it out.`);
+    if (new Set(names).size !== names.length) throw new UserError("Column names must be unique.");
+    const defs = columns.map((c) => `${quote(c.name)} ${TYPES[c.type]}${c.required ? " NOT NULL" : ""}`);
+    db.exec("BEGIN");
+    try {
+      db.exec(`CREATE TABLE ${physical(name)} (
+        id INTEGER PRIMARY KEY,
+        ${defs.join(",\n        ")},
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        created_by TEXT NOT NULL
+      ) STRICT`);
+      db.prepare("INSERT INTO _tables (owner, name, description, created_at) VALUES (?, ?, ?, ?)").run(EXPERT, name, description, now());
+      db.exec("COMMIT");
+    } catch (e) {
+      db.exec("ROLLBACK");
+      throw e;
+    }
+    return { created: name };
+  }),
+);
+
+server.registerTool(
+  "add_column",
+  {
+    description: "Add an optional column to one of your tables. Existing rows get null.",
+    inputSchema: { table: z.string(), column: columnDef.omit({ required: true }) },
+  },
+  tool(({ table, column }: { table: string; column: { name: string; type: keyof typeof TYPES } }) => {
+    requireTable(table);
+    if (AUTO_COLUMNS.includes(column.name) || columnsOf(table).some((c) => c.name === column.name)) {
+      throw new UserError(`Column "${column.name}" already exists.`);
+    }
+    db.exec(`ALTER TABLE ${physical(table)} ADD COLUMN ${quote(column.name)} ${TYPES[column.type]}`);
+    return { added: column.name };
+  }),
+);
+
+server.registerTool(
+  "insert",
+  {
+    description: "Insert rows into one of your tables. Returns the new ids.",
+    inputSchema: { table: z.string(), rows: z.array(z.record(z.string(), scalar)).min(1).max(100) },
+  },
+  tool(({ table, rows }: { table: string; rows: Record<string, Scalar>[] }) => {
+    requireTable(table);
+    checkColumns(table, [...new Set(rows.flatMap(Object.keys))], { writable: true });
+    const ids: number[] = [];
+    db.exec("BEGIN");
+    try {
+      for (const row of rows) {
+        const cols = [...Object.keys(row), "created_at", "updated_at", "created_by"];
+        const ts = now();
+        const values = [...Object.values(row).map(bind), ts, ts, EXPERT];
+        const r = db
+          .prepare(`INSERT INTO ${physical(table)} (${cols.map(quote).join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`)
+          .run(...values);
+        ids.push(Number(r.lastInsertRowid));
+      }
+      db.exec("COMMIT");
+    } catch (e) {
+      db.exec("ROLLBACK");
+      throw e;
+    }
+    return { inserted: ids };
+  }),
+);
+
+server.registerTool(
+  "query",
+  {
+    description: `Read rows from one of your tables. Conditions are ANDed. Default limit 100, max ${MAX_ROWS}.`,
+    inputSchema: {
+      table: z.string(),
+      where: z.array(condition).optional(),
+      order_by: z.array(z.object({ column: z.string(), desc: z.boolean().optional() })).optional(),
+      limit: z.number().int().min(1).max(MAX_ROWS).optional(),
+      offset: z.number().int().min(0).optional(),
+    },
+  },
+  tool(({ table, where = [], order_by = [], limit = 100, offset = 0 }: {
+    table: string;
+    where?: Condition[];
+    order_by?: { column: string; desc?: boolean }[];
+    limit?: number;
+    offset?: number;
+  }) => {
+    requireTable(table);
+    const w = whereClause(table, where);
+    checkColumns(table, order_by.map((o) => o.column), { writable: false });
+    const order = order_by.length
+      ? ` ORDER BY ${order_by.map((o) => `${quote(o.column)}${o.desc ? " DESC" : ""}`).join(", ")}`
+      : " ORDER BY id";
+    const { n } = db.prepare(`SELECT count(*) AS n FROM ${physical(table)}${w.sql}`).get(...w.params) as { n: number };
+    const rows = db.prepare(`SELECT * FROM ${physical(table)}${w.sql}${order} LIMIT ? OFFSET ?`).all(...w.params, limit, offset);
+    return { total: n, rows };
+  }),
+);
+
+server.registerTool(
+  "update",
+  {
+    description: "Update rows matching where (required; e.g. id = 3) in one of your tables. Returns how many changed.",
+    inputSchema: { table: z.string(), where: z.array(condition).min(1), set: z.record(z.string(), scalar) },
+  },
+  tool(({ table, where, set }: { table: string; where: Condition[]; set: Record<string, Scalar> }) => {
+    requireTable(table);
+    const keys = Object.keys(set);
+    if (keys.length === 0) throw new UserError("set is empty.");
+    checkColumns(table, keys, { writable: true });
+    const w = whereClause(table, where);
+    const assignments = [...keys.map((k) => `${quote(k)} = ?`), "updated_at = ?"].join(", ");
+    const r = db
+      .prepare(`UPDATE ${physical(table)} SET ${assignments}${w.sql}`)
+      .run(...keys.map((k) => bind(set[k])), now(), ...w.params);
+    return { updated: Number(r.changes) };
+  }),
+);
+
+server.registerTool(
+  "delete",
+  {
+    description: "Delete rows matching where (required; e.g. id = 3) from one of your tables. Returns how many were deleted.",
+    inputSchema: { table: z.string(), where: z.array(condition).min(1) },
+  },
+  tool(({ table, where }: { table: string; where: Condition[] }) => {
+    requireTable(table);
+    const w = whereClause(table, where);
+    const r = db.prepare(`DELETE FROM ${physical(table)}${w.sql}`).run(...w.params);
+    return { deleted: Number(r.changes) };
+  }),
+);
+
+await server.connect(new StdioServerTransport());

@@ -6,6 +6,16 @@ import { DATA_DIR } from "./dataDir";
 // Same format as Claude Code's .mcp.json: { "mcpServers": { "<name>": { ... } } }.
 export const MCP_CONFIG_FILE = path.join(DATA_DIR, "mcp.json");
 
+// Servers that ship with the app; an expert still has to list them in `tools:`.
+const BUILTIN_SERVERS: Record<string, () => ServerConfig> = {
+  db: () => ({
+    command: process.execPath,
+    // --no-warnings: node:sqlite and type stripping print ExperimentalWarnings.
+    args: ["--no-warnings", path.join(process.cwd(), "mcp", "db", "server.ts")],
+    env: { EXPERT_CHAT_DB_PATH: path.join(DATA_DIR, "db.sqlite") },
+  }),
+};
+
 type ServerConfig = Record<string, unknown> & { type?: string; env?: Record<string, string> };
 
 export interface McpConfig {
@@ -48,7 +58,10 @@ export async function mcpForExpert(expertId: string, names: string[]): Promise<E
   const servers: Record<string, ServerConfig> = {};
   const missing: string[] = [];
   for (const name of names) {
-    const server = registry[name];
+    if (BUILTIN_SERVERS[name] && registry[name]) {
+      console.warn(`[mcp] "${name}" is built in; the entry in ${MCP_CONFIG_FILE} is ignored`);
+    }
+    const server = BUILTIN_SERVERS[name]?.() ?? registry[name];
     if (!server || typeof server !== "object") {
       missing.push(name);
       continue;

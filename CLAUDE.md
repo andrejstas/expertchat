@@ -70,7 +70,9 @@ lib/
   dataDir.ts              # DATA_DIR / EXPERTS_DIR / MEMORY_DIR (default ./data)
   memoryDiff.ts           # snapshot an expert's memory dir + line diff into hunks (server-only)
   memory.ts               # safety helpers for memory paths
-  mcp.ts                  # data/mcp.json registry → per-expert --mcp-config (+ session key)
+  mcp.ts                  # built-in + data/mcp.json servers → per-expert --mcp-config (+ session key)
+
+mcp/db/server.ts          # built-in "db" MCP server (node:sqlite, run as .ts by Node's type stripping)
   types.ts
 
 docs/creating-experts.md  # the expert guide (also fed to the draft endpoint)
@@ -84,6 +86,7 @@ chats/<id>/               # auto-created: <chatId>.jsonl + .attachments/ per cha
 
 - **No `@anthropic-ai/sdk` calls.** Everything goes through `claude` CLI subprocess (this is what makes it Max-billed instead of API-billed). `lib/claude-cli.ts:spawnEnv` strips `ANTHROPIC_API_KEY` before spawn so the CLI uses OAuth.
 - **MCP only from `data/mcp.json`, per expert.** `--strict-mcp-config` keeps out the user's claude.ai integrations (Gmail/Drive/Calendar). An expert's `tools: [...]` frontmatter picks servers from `data/mcp.json` (Claude Code `.mcp.json` format); the chat route passes them via `--mcp-config` and stdio servers get `EXPERT_CHAT_EXPERT_ID`. The app must stay tool-agnostic: nothing in it may know about specific servers (dashboard, browser…), and no `mcp.json` = no MCP.
+- **Built-in `db` tool** (`mcp/db/server.ts`, registered in `lib/mcp.ts`, not in `mcp.json`): tables owned by one expert, stored as `"<expert>__<table>"` in `data/db.sqlite` and listed in `_tables`. Ownership comes from `EXPERT_CHAT_EXPERT_ID`, never from the model. No raw SQL: names are checked against `_tables` / `PRAGMA table_info`, values are bound. STRICT tables; `id`, `created_at`, `updated_at`, `created_by` are set by the server. Keep it self-contained (no `@/` imports): Node runs it directly.
 - **The MCP key is part of the session check.** `ChatSession.tools` stores the hash of the expert's MCP config; a mismatch starts a new session. Resuming a CLI session after a tool was removed makes the model return an empty reply.
 - **Memory writing rules** live in `app/api/chat/route.ts:formatMemorySection`. They tell experts: read freely, write rarely. Don't duplicate these in expert prompts.
 - **Models are set in the UI**, not in code: the model pill in the chat header (all experts). Stored in `.settings.json` (gitignored) via `/api/settings`; defaults and the dropdown list live in `lib/models.ts`. An expert's `model:` frontmatter overrides the global choice (its pill then becomes read-only). Don't hardcode model ids in expert files.

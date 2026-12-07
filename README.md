@@ -46,6 +46,7 @@ expert-chat/
     experts/<id>.md  # one file per expert
     memory/<id>/     # readonly/, editable/, journal/ markdown files
     mcp.json         # optional: your MCP servers (tools experts can use)
+    db.sqlite        # created on first use of the built-in db tool
   chats/             # gitignored: chat history and attachments
 ```
 
@@ -81,6 +82,8 @@ Experts can use any [MCP](https://modelcontextprotocol.io) server: your own scri
 2. Give an expert the servers it should use, by name, in its frontmatter: `tools: [my-tools]`. Each expert gets only what it lists.
 
 Changes apply from the next message, no restart. Local (stdio) servers get the calling expert's id in the `EXPERT_CHAT_EXPERT_ID` environment variable.
+
+One tool ships with the app: **`db`**. With `tools: [db]` an expert keeps structured records (tasks, contacts, measurements…) in its own tables in `data/db.sqlite`. It creates the tables itself when you ask it to keep something; they're private to that expert, and it can only reach them through the tool, never with raw SQL.
 
 ## Security
 

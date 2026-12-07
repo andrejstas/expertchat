@@ -24,3 +24,6 @@ decisions.md
 
 # Local Claude Code skills and settings
 .claude/
+
+# local Dev dashboard config
+project.json

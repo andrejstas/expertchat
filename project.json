@@ -1,7 +1,0 @@
-{
-  "tags": ["project"],
-  "ports": {
-    "app": 3000
-  },
-  "start": "npm run prod"
-}

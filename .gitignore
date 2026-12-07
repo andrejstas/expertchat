@@ -19,9 +19,10 @@ chats/
 # Personal data — its own git repo (experts + memory)
 data/
 
-# Local notes (backlog, decision log)
+# Local notes (backlog, decision log, todo)
 ideas.md
 decisions.md
+todo.md
 
 # Local Claude Code skills and settings
 .claude/

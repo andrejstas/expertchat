@@ -26,7 +26,6 @@ export interface ChatMessage {
 
 export interface ChatRequest {
   expertId?: string;
-  autoRoute?: boolean;
   messages: ChatMessage[];
 }
 

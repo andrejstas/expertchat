@@ -34,7 +34,7 @@ ${guide}
 
 ${example ? `Example of an existing expert (match its level of concreteness, not its domain):\n\n<example>\n${example}\n</example>\n\n` : ""}Output format — exactly this, nothing before or after:
 
-DESCRIPTION: <one sentence for the sidebar and auto-router, ending with "Speaks ${language}.">
+DESCRIPTION: <one sentence for the sidebar, ending with "Speaks ${language}.">
 ===PROMPT===
 <the system prompt body: the 7 sections from the guide, as markdown "## " headings, written in ${language}>
 

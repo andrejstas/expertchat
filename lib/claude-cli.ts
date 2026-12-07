@@ -17,7 +17,8 @@ function recordFromResultEvent(evt: any) {
   });
 }
 
-const ROUTER_FLAGS = [
+// One-shot, tool-less calls (expert drafting).
+const ONESHOT_FLAGS = [
   "--tools", "",
   "--no-session-persistence",
   "--permission-mode", "bypassPermissions",
@@ -44,7 +45,7 @@ export async function runClaudeJson(opts: ClaudeRunOptions): Promise<string> {
       "--system-prompt", opts.systemPrompt,
       "--model", opts.model,
       "--output-format", "json",
-      ...ROUTER_FLAGS,
+      ...ONESHOT_FLAGS,
     ], { stdio: ["ignore", "pipe", "pipe"], env: spawnEnv() });
 
     let stdout = "";

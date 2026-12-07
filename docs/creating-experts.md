@@ -19,7 +19,7 @@ Required frontmatter:
 ```yaml
 ---
 name: Display Name
-description: One sentence pitch — used in the sidebar and as input to the auto-router. Mention the language at the end (e.g. "Speaks Slovak." or "Speaks English.").
+description: One sentence pitch — shown in the sidebar. Mention the language at the end (e.g. "Speaks Slovak." or "Speaks English.").
 ---
 ```
 
@@ -66,7 +66,6 @@ Before considering the expert done:
 - [ ] Expert doesn't hallucinate tools it shouldn't have (no "I'll save to Drive" if it's purely conversational).
 - [ ] If memory present: expert reads relevant files before personalised advice.
 - [ ] If memory present: expert does **not** write unprompted on exploratory questions. Writes only on commands like "save this" / "rozhodol som sa X".
-- [ ] Auto-router (Haiku) routes correctly when the user message is in this expert's domain. Adjust `description` if routing is wrong.
 
 ## 6. Ongoing maintenance
 

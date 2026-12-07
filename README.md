@@ -13,7 +13,6 @@ No API key and no per-token bill: it runs on the [Claude Code](https://docs.clau
 - **Experts that remember.** Each expert has its own memory folder: stable facts, current state and a running journal. It reads freely and writes rarely, only when you decide something or ask it to.
 - **You see every change.** When an expert updates its memory, the reply shows a diff of exactly what it wrote. No silent edits.
 - **New expert in a minute.** Click **+**, describe what you need in two sentences, and Claude drafts the expert for you to review.
-- **It picks the expert for you.** Turn on auto-routing and a small, fast model (Haiku) sends each message to the right expert.
 - **Fast, even in long chats.** Follow-ups resume the CLI session, so the history comes from the prompt cache instead of being re-sent.
 - **Don't wait, queue.** Send up to 3 more messages while a reply is still streaming.
 - **More than text.** Mermaid diagrams, "Add to calendar" cards, and images, PDFs and text files via drag and drop.
@@ -53,7 +52,7 @@ Set `EXPERT_CHAT_DATA_DIR` to keep `data/` somewhere else. The app starts with n
 
 The app also creates a few local files the first time it needs them. They're gitignored, so there's nothing to set up:
 
-- `.settings.json`: the expert and router models you pick in the UI (defaults in `lib/models.ts`)
+- `.settings.json`: the expert model you pick in the UI (defaults in `lib/models.ts`)
 - `.usage.jsonl`, `.usage-config.json`: usage tracking and its calibration for the usage bar
 
 ## Adding an expert

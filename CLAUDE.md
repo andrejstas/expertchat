@@ -31,8 +31,7 @@ app/
     experts/              # expert listing; draft (Claude writes prompt from a brief), create
     memory/
       list, file          # memory inventory + per-file GET/PUT (readonly/* refused)
-    route/                # auto-router (Haiku picks the best expert)
-    settings/             # GET/PATCH global settings (expert + router model)
+    settings/             # GET/PATCH global settings (expert model)
     usage/                # local usage tracking + sync calibration
     attachments/
       upload, raw         # multipart upload + path-restricted file serving
@@ -84,7 +83,7 @@ chats/<id>/               # auto-created: <chatId>.jsonl + .attachments/ per cha
 - **No `@anthropic-ai/sdk` calls.** Everything goes through `claude` CLI subprocess (this is what makes it Max-billed instead of API-billed). `lib/claude-cli.ts:spawnEnv` strips `ANTHROPIC_API_KEY` before spawn so the CLI uses OAuth.
 - **MCP servers are disabled** via `--strict-mcp-config` so spawned `claude` doesn't pick up Gmail/Drive/Calendar tools from the user's claude.ai integrations.
 - **Memory writing rules** live in `app/api/chat/route.ts:formatMemorySection`. They tell experts: read freely, write rarely. Don't duplicate these in expert prompts.
-- **Models are set in the UI**, not in code: the model pill in the chat header (all experts) and the router model under the Auto-route toggle. Stored in `.settings.json` (gitignored) via `/api/settings`; defaults and the dropdown list live in `lib/models.ts`. An expert's `model:` frontmatter overrides the global choice (its pill then becomes read-only). Don't hardcode model ids in expert files.
+- **Models are set in the UI**, not in code: the model pill in the chat header (all experts). Stored in `.settings.json` (gitignored) via `/api/settings`; defaults and the dropdown list live in `lib/models.ts`. An expert's `model:` frontmatter overrides the global choice (its pill then becomes read-only). Don't hardcode model ids in expert files.
 - **Per-chat effort** is stored in the chat's JSONL meta line and passed to `--effort`. Default is `xhigh`.
 - **Tools wired**: `WebFetch` and `WebSearch` are always on for every expert. `Read` / `Edit` / `Write` are enabled when the expert has memory **or** when the user has attached files in this chat.
 - **Attachments use Path A (Read-tool transport).** Files saved under `chats/<expert>/<chatId>.attachments/`. The chat route extends `--add-dir` to include that directory and appends `[attached image: /path]` hints to the prompt; the model uses the `Read` tool to load them. We do *not* use `--input-format stream-json` to pass content blocks.

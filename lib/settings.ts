@@ -1,12 +1,11 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { DEFAULT_EXPERT_MODEL, DEFAULT_ROUTER_MODEL, isValidModelId } from "./models";
+import { DEFAULT_EXPERT_MODEL, isValidModelId } from "./models";
 
 const SETTINGS_FILE = path.join(process.cwd(), ".settings.json");
 
 export interface AppSettings {
   expertModel: string;
-  routerModel: string;
 }
 
 export async function getSettings(): Promise<AppSettings> {
@@ -16,7 +15,6 @@ export async function getSettings(): Promise<AppSettings> {
   } catch {}
   return {
     expertModel: isValidModelId(data.expertModel) ? data.expertModel : DEFAULT_EXPERT_MODEL,
-    routerModel: isValidModelId(data.routerModel) ? data.routerModel : DEFAULT_ROUTER_MODEL,
   };
 }
 

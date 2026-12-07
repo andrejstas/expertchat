@@ -11,7 +11,7 @@ export async function GET() {
 export async function PATCH(req: NextRequest) {
   const body = (await req.json()) as Partial<AppSettings>;
   const patch: Partial<AppSettings> = {};
-  for (const key of ["expertModel", "routerModel"] as const) {
+  for (const key of ["expertModel"] as const) {
     if (body[key] === undefined) continue;
     if (!isValidModelId(body[key])) {
       return NextResponse.json({ error: `invalid ${key}` }, { status: 400 });

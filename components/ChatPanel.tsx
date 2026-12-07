@@ -364,12 +364,9 @@ export default function ChatPanel({
   const [experts, setExperts] = useState<Expert[]>([]);
   const [expertsLoading, setExpertsLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(initialExpertId);
-  const [autoRoute, setAutoRoute] = useState(false);
-  const [routerModel, setRouterModel] = useState<string | null>(null);
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [routedId, setRoutedId] = useState<string | null>(null);
   const [memoryOpen, setMemoryOpen] = useState(true);
   const [memoryRefreshKey, setMemoryRefreshKey] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -442,10 +439,6 @@ export default function ChatPanel({
       })
       .catch(console.error)
       .finally(() => setExpertsLoading(false));
-    fetch("/api/settings")
-      .then((r) => r.json())
-      .then((s: { routerModel: string }) => setRouterModel(s.routerModel))
-      .catch(console.error);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -789,18 +782,7 @@ export default function ChatPanel({
     const streamBatch = createFrameBatcher();
 
     try {
-      let expertId = selectedId;
-      if (autoRoute) {
-        const r = await fetch("/api/route", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ message: text }),
-        });
-        const j = await r.json();
-        expertId = j.expertId;
-        setRoutedId(expertId);
-      }
-
+      const expertId = selectedId;
       if (!expertId) throw new Error("No expert selected");
 
       // Make sure we have a chat to persist into BEFORE upload (need chatId for path).
@@ -1046,7 +1028,7 @@ export default function ChatPanel({
 
   async function resendFrom(atIndex: number, newContent: string) {
     if (busy) return;
-    const expertId = autoRoute ? routedId : selectedId;
+    const expertId = selectedId;
     if (!expertId || !currentChatId) return;
 
     // Truncate locally: keep [0..idx-1], place new content at idx, drop rest.
@@ -1209,7 +1191,7 @@ export default function ChatPanel({
     }
   }
 
-  async function saveSettings(patch: { expertModel?: string; routerModel?: string }) {
+  async function saveSettings(patch: { expertModel?: string }) {
     try {
       const r = await fetch("/api/settings", {
         method: "PATCH",
@@ -1217,7 +1199,7 @@ export default function ChatPanel({
         body: JSON.stringify(patch),
       });
       if (!r.ok) throw new Error(await r.text());
-      return (await r.json()) as { expertModel: string; routerModel: string };
+      return (await r.json()) as { expertModel: string };
     } catch (e) {
       console.error("settings persist failed", e);
       showToast("Couldn't save model setting");
@@ -1239,11 +1221,6 @@ export default function ChatPanel({
       console.error(e);
     }
     router.push(buildPath(id, null));
-  }
-
-  async function changeRouterModel(model: string) {
-    const s = await saveSettings({ routerModel: model });
-    if (s) setRouterModel(s.routerModel);
   }
 
   async function regenerateAt(idx: number) {
@@ -1299,7 +1276,7 @@ export default function ChatPanel({
     }
   }
 
-  const activeExpert = expertById(autoRoute ? routedId : selectedId);
+  const activeExpert = expertById(selectedId);
   const activeColors = activeExpert ? expertColorClasses(activeExpert.id) : null;
   const memoryHostExpert = expertById(selectedId);
 
@@ -1318,10 +1295,6 @@ export default function ChatPanel({
         expertsLoading={expertsLoading}
         selectedId={selectedId}
         onSelect={(id) => router.push(buildPath(id, null))}
-        autoRoute={autoRoute}
-        onToggleAutoRoute={setAutoRoute}
-        routerModel={routerModel}
-        onChangeRouterModel={changeRouterModel}
         onNewExpert={() => setNewExpertOpen(true)}
         chats={chats}
         currentChatId={currentChatId}
@@ -1345,7 +1318,7 @@ export default function ChatPanel({
               <div className="text-[15px] leading-tight">
                 <div className="font-medium text-ink-100">{activeExpert.name}</div>
                 <div className="text-[11px] text-ink-500 mt-0.5">
-                  {autoRoute ? (routedId ? "Auto-routed" : "Auto-route — pick on send") : "Talking to expert"}
+                  Talking to expert
                 </div>
               </div>
               <div className="ml-auto flex items-center gap-2">
@@ -1376,7 +1349,7 @@ export default function ChatPanel({
             </>
           ) : (
             <div className="text-sm text-ink-400">
-              {autoRoute ? "Auto-route enabled" : "No expert selected"}
+              No expert selected
             </div>
           )}
         </header>

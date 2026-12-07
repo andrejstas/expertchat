@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { expertColorClasses } from "@/lib/expertColor";
 import { ExpertAvatar } from "./ExpertAvatar";
 import UsageBar from "./UsageBar";
-import ModelPill from "./ModelPill";
 import type { ChatMeta } from "./ChatPanel";
 
 interface VMStats {
@@ -28,10 +27,6 @@ export default function ExpertSidebar({
   expertsLoading = false,
   selectedId,
   onSelect,
-  autoRoute,
-  onToggleAutoRoute,
-  routerModel,
-  onChangeRouterModel,
   onNewExpert,
   chats,
   currentChatId,
@@ -45,10 +40,6 @@ export default function ExpertSidebar({
   expertsLoading?: boolean;
   selectedId: string | null;
   onSelect: (id: string) => void;
-  autoRoute: boolean;
-  onToggleAutoRoute: (v: boolean) => void;
-  routerModel: string | null;
-  onChangeRouterModel: (model: string) => void;
   onNewExpert: () => void;
   chats: ChatMeta[];
   currentChatId: string | null;
@@ -91,35 +82,6 @@ export default function ExpertSidebar({
         </button>
       )}
 
-      <label className="mx-3 mt-3 flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg hover:bg-ink-900 transition-colors cursor-pointer select-none">
-        <span className="text-[14px] text-ink-200">Auto-route</span>
-        <span
-          className={`relative inline-flex h-5 w-9 items-center rounded-full transition-all ${
-            autoRoute
-              ? "bg-gradient-to-r from-accent-500 to-accent-400 shadow-elev-1"
-              : "bg-ink-800"
-          }`}
-        >
-          <input
-            type="checkbox"
-            checked={autoRoute}
-            onChange={(e) => onToggleAutoRoute(e.target.checked)}
-            className="sr-only"
-          />
-          <span
-            className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition shadow-sm ${
-              autoRoute ? "translate-x-[18px]" : "translate-x-[3px]"
-            }`}
-          />
-        </span>
-      </label>
-      {autoRoute && routerModel && (
-        <div className="mx-3 flex items-center justify-between gap-2 px-3 pb-1">
-          <span className="text-[12px] text-ink-500">Router model</span>
-          <ModelPill model={routerModel} onChange={onChangeRouterModel} heading="Auto-route model" />
-        </div>
-      )}
-
       <div className="px-4 mt-5 mb-1.5 flex items-center justify-between">
         <span className="text-[11px] uppercase tracking-[0.12em] text-ink-500 font-semibold">Experts</span>
         <button
@@ -150,7 +112,6 @@ export default function ExpertSidebar({
                 expert={e}
                 isSelected={isSelected}
                 onSelect={() => onSelect(e.id)}
-                disabled={autoRoute}
                 chats={isSelected ? chats : []}
                 currentChatId={currentChatId}
                 onSelectChat={onSelectChat}
@@ -175,7 +136,6 @@ function ExpertRow({
   expert,
   isSelected,
   onSelect,
-  disabled,
   chats,
   currentChatId,
   onSelectChat,
@@ -186,7 +146,6 @@ function ExpertRow({
   expert: Expert;
   isSelected: boolean;
   onSelect: () => void;
-  disabled: boolean;
   chats: ChatMeta[];
   currentChatId: string | null;
   onSelectChat: (chatId: string) => void;
@@ -200,10 +159,9 @@ function ExpertRow({
     <div>
       <button
         onClick={onSelect}
-        disabled={disabled}
         className={`group relative w-full text-left rounded-lg px-2.5 py-2.5 transition-all duration-200 ${
           isSelected ? "bg-ink-850 shadow-elev-1" : "hover:bg-ink-900"
-        } ${disabled ? "opacity-40 cursor-not-allowed" : ""}`}
+        }`}
       >
         {isSelected && (
           <span className={`absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-r-full ${c.bg}`} />

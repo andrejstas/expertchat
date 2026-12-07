@@ -4,6 +4,8 @@ export interface ExpertConfig {
   description: string;
   model: string;
   modelOverride: boolean;
+  /** Frontmatter `chime: true`: a soft sound when this expert finishes a reply. */
+  chime: boolean;
   memoryDir: string | null;
   systemPrompt: string;
 }

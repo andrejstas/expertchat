@@ -20,6 +20,7 @@ interface Expert {
   description: string;
   model: string;
   modelOverride: boolean;
+  chime?: boolean;
 }
 
 export interface AttachmentRef {
@@ -364,6 +365,37 @@ export default function ChatPanel({
   const [experts, setExperts] = useState<Expert[]>([]);
   const [expertsLoading, setExpertsLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(initialExpertId);
+  // Soft chime when an expert with `chime: true` finishes a reply; one switch turns it off for all.
+  const [chimeOn, setChimeOn] = useState(true);
+  const audioRef = useRef<AudioContext | null>(null);
+  // Browsers only allow sound after a user gesture: create/resume the context when the user sends.
+  function primeAudio() {
+    try {
+      if (!audioRef.current) audioRef.current = new AudioContext();
+      if (audioRef.current.state === "suspended") void audioRef.current.resume();
+    } catch {}
+  }
+  function playChime() {
+    const ctx = audioRef.current;
+    if (!ctx) return;
+    // Two soft sine notes (E6, then A6) with a gentle fade.
+    const now = ctx.currentTime;
+    [
+      { freq: 1318.5, at: 0 },
+      { freq: 1760, at: 0.12 },
+    ].forEach(({ freq, at }) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0, now + at);
+      gain.gain.linearRampToValueAtTime(0.07, now + at + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + at + 0.6);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(now + at);
+      osc.stop(now + at + 0.65);
+    });
+  }
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -439,6 +471,12 @@ export default function ChatPanel({
       })
       .catch(console.error)
       .finally(() => setExpertsLoading(false));
+    fetch("/api/settings")
+      .then((r) => r.json())
+      .then((s: { chime?: boolean }) => {
+        setChimeOn(s.chime !== false);
+      })
+      .catch(console.error);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -773,6 +811,7 @@ export default function ChatPanel({
     if (!text && files.length === 0) return;
 
     setBusy(true);
+    primeAudio();
     if (!queued) {
       setInput("");
       setHistoryIndex(-1);
@@ -908,6 +947,7 @@ export default function ChatPanel({
 
       // Persist assistant message (text only — activity is live-only, not persisted).
       if (acc || changes) await persistMessage(expertId, chatId, { role: "assistant", content: acc, changes });
+      if (acc && chimeOn && expertById(expertId)?.chime) playChime();
       // Refresh chat list (for updated title / timestamp).
       setChatsRefresh((k) => k + 1);
     } catch (err) {
@@ -1054,6 +1094,7 @@ export default function ChatPanel({
 
     // Stream a fresh assistant reply from the new history.
     setBusy(true);
+    primeAudio();
     stickToBottomRef.current = true;
     const streamBatch = createFrameBatcher();
     let live: LiveState = makeInitialLive();
@@ -1128,6 +1169,7 @@ export default function ChatPanel({
       });
 
       if (acc || changes) await persistMessage(expertId, currentChatId, { role: "assistant", content: acc, changes });
+      if (acc && chimeOn && expertById(expertId)?.chime) playChime();
       setChatsRefresh((k) => k + 1);
     } catch (err) {
       streamBatch.flush();
@@ -1191,7 +1233,7 @@ export default function ChatPanel({
     }
   }
 
-  async function saveSettings(patch: { expertModel?: string }) {
+  async function saveSettings(patch: { expertModel?: string; chime?: boolean }) {
     try {
       const r = await fetch("/api/settings", {
         method: "PATCH",
@@ -1199,7 +1241,7 @@ export default function ChatPanel({
         body: JSON.stringify(patch),
       });
       if (!r.ok) throw new Error(await r.text());
-      return (await r.json()) as { expertModel: string };
+      return (await r.json()) as { expertModel: string; chime: boolean };
     } catch (e) {
       console.error("settings persist failed", e);
       showToast("Couldn't save model setting");
@@ -1221,6 +1263,16 @@ export default function ChatPanel({
       console.error(e);
     }
     router.push(buildPath(id, null));
+  }
+
+  async function toggleChime(on: boolean) {
+    setChimeOn(on);
+    if (on) {
+      primeAudio();
+      playChime(); // a preview, so you hear what you turned on
+    }
+    const s = await saveSettings({ chime: on });
+    if (s) setChimeOn(s.chime);
   }
 
   async function regenerateAt(idx: number) {
@@ -1295,6 +1347,8 @@ export default function ChatPanel({
         expertsLoading={expertsLoading}
         selectedId={selectedId}
         onSelect={(id) => router.push(buildPath(id, null))}
+        chime={chimeOn}
+        onToggleChime={toggleChime}
         onNewExpert={() => setNewExpertOpen(true)}
         chats={chats}
         currentChatId={currentChatId}

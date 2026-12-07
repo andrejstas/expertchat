@@ -45,6 +45,7 @@ export async function loadExpert(id: string): Promise<ExpertConfig> {
     description: data.description,
     model: data.model || (await getSettings()).expertModel,
     modelOverride: Boolean(data.model),
+    chime: data.chime === true,
     memoryDir,
     systemPrompt: content.trim(),
   };

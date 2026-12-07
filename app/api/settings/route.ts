@@ -18,5 +18,9 @@ export async function PATCH(req: NextRequest) {
     }
     patch[key] = body[key];
   }
+  if (body.chime !== undefined) {
+    if (typeof body.chime !== "boolean") return NextResponse.json({ error: "invalid chime" }, { status: 400 });
+    patch.chime = body.chime;
+  }
   return NextResponse.json(await updateSettings(patch));
 }

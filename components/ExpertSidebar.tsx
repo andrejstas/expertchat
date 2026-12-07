@@ -27,6 +27,8 @@ export default function ExpertSidebar({
   expertsLoading = false,
   selectedId,
   onSelect,
+  chime,
+  onToggleChime,
   onNewExpert,
   chats,
   currentChatId,
@@ -40,6 +42,8 @@ export default function ExpertSidebar({
   expertsLoading?: boolean;
   selectedId: string | null;
   onSelect: (id: string) => void;
+  chime: boolean;
+  onToggleChime: (on: boolean) => void;
   onNewExpert: () => void;
   chats: ChatMeta[];
   currentChatId: string | null;
@@ -81,6 +85,19 @@ export default function ExpertSidebar({
           <kbd className="text-[10px] font-mono bg-ink-850 border border-ink-800 rounded px-1.5 py-0.5">⌘K</kbd>
         </button>
       )}
+
+      <label
+        className="mx-3 mt-3 flex items-center gap-2.5 px-3 py-1.5 rounded-lg hover:bg-ink-900 transition-colors cursor-pointer select-none"
+        title="A soft chime when an expert with chime: true finishes a reply"
+      >
+        <input
+          type="checkbox"
+          checked={chime}
+          onChange={(e) => onToggleChime(e.target.checked)}
+          className="h-3.5 w-3.5 accent-accent-500"
+        />
+        <span className="text-[12.5px] text-ink-400">Sound when a reply finishes</span>
+      </label>
 
       <div className="px-4 mt-5 mb-1.5 flex items-center justify-between">
         <span className="text-[11px] uppercase tracking-[0.12em] text-ink-500 font-semibold">Experts</span>

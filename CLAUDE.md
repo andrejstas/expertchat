@@ -31,7 +31,7 @@ app/
     experts/              # expert listing; draft (Claude writes prompt from a brief), create
     memory/
       list, file          # memory inventory + per-file GET/PUT (readonly/* refused)
-    settings/             # GET/PATCH global settings (expert model)
+    settings/             # GET/PATCH global settings (expert model, chime)
     usage/                # local usage tracking + sync calibration
     attachments/
       upload, raw         # multipart upload + path-restricted file serving

@@ -1,0 +1,65 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import crypto from "node:crypto";
+import { DATA_DIR } from "./dataDir";
+
+// Same format as Claude Code's .mcp.json: { "mcpServers": { "<name>": { ... } } }.
+export const MCP_CONFIG_FILE = path.join(DATA_DIR, "mcp.json");
+
+type ServerConfig = Record<string, unknown> & { type?: string; env?: Record<string, string> };
+
+export interface McpConfig {
+  mcpServers: Record<string, ServerConfig>;
+}
+
+export interface ExpertMcp {
+  config: McpConfig | null;
+  // Changes whenever the expert's tool servers change; part of the chat session
+  // fingerprint, because resuming a CLI session after a tool was removed makes
+  // the model return an empty reply.
+  key: string;
+  // Names in the expert's `tools:` that data/mcp.json doesn't define.
+  missing: string[];
+}
+
+async function loadRegistry(): Promise<Record<string, ServerConfig>> {
+  let raw: string;
+  try {
+    raw = await fs.readFile(MCP_CONFIG_FILE, "utf-8");
+  } catch {
+    return {};
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (e) {
+    throw new Error(`${MCP_CONFIG_FILE} is not valid JSON: ${(e as Error).message}`);
+  }
+  const servers = (parsed as { mcpServers?: unknown })?.mcpServers;
+  if (!servers || typeof servers !== "object" || Array.isArray(servers)) {
+    throw new Error(`${MCP_CONFIG_FILE} must look like {"mcpServers": {"<name>": {...}}}`);
+  }
+  return servers as Record<string, ServerConfig>;
+}
+
+export async function mcpForExpert(expertId: string, names: string[]): Promise<ExpertMcp> {
+  if (names.length === 0) return { config: null, key: "", missing: [] };
+  const registry = await loadRegistry();
+  const servers: Record<string, ServerConfig> = {};
+  const missing: string[] = [];
+  for (const name of names) {
+    const server = registry[name];
+    if (!server || typeof server !== "object") {
+      missing.push(name);
+      continue;
+    }
+    const isStdio = server.type === undefined || server.type === "stdio";
+    servers[name] = isStdio
+      ? { ...server, env: { ...(server.env ?? {}), EXPERT_CHAT_EXPERT_ID: expertId } }
+      : server;
+  }
+  if (Object.keys(servers).length === 0) return { config: null, key: "", missing };
+  const config = { mcpServers: servers };
+  const key = crypto.createHash("sha256").update(JSON.stringify(config)).digest("hex");
+  return { config, key, missing };
+}

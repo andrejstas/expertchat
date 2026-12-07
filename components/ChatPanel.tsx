@@ -878,7 +878,7 @@ export default function ChatPanel({
         signal: ctl.signal,
       });
 
-      if (!res.ok || !res.body) throw new Error(`Chat failed: ${res.status}`);
+      if (!res.ok || !res.body) throw new Error(`Chat failed: ${res.status} ${await res.text().catch(() => "")}`.trim());
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
@@ -1113,7 +1113,7 @@ export default function ChatPanel({
         body: JSON.stringify({ expertId, chatId: currentChatId, messages: history, effort: currentEffort }),
         signal: ctl.signal,
       });
-      if (!res.ok || !res.body) throw new Error(`Chat failed: ${res.status}`);
+      if (!res.ok || !res.body) throw new Error(`Chat failed: ${res.status} ${await res.text().catch(() => "")}`.trim());
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();

@@ -6,7 +6,7 @@ import rehypeHighlight from "rehype-highlight";
 import { isValidElement } from "react";
 import { expertColorClasses } from "@/lib/expertColor";
 import { ExpertAvatar } from "./ExpertAvatar";
-import MessageActivity, { type Activity } from "./MessageActivity";
+import MessageActivity, { type Activity, toolLabel } from "./MessageActivity";
 import LiveStatus, { type LiveState } from "./LiveStatus";
 import IcsBlock from "./IcsBlock";
 import MermaidBlock from "./MermaidBlock";
@@ -250,7 +250,7 @@ function toolVerb(name: string): string {
   if (name === "Read") return "Reading";
   if (name === "Edit") return "Updating";
   if (name === "Write") return "Writing";
-  return name;
+  return toolLabel(name);
 }
 
 const rawUrl = (att: AttachmentRefMin) => `/api/attachments/raw?path=${encodeURIComponent(att.relPath)}`;

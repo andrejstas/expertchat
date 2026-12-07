@@ -45,6 +45,7 @@ expert-chat/
   data/              # gitignored: keep it in its own (private) git repo
     experts/<id>.md  # one file per expert
     memory/<id>/     # readonly/, editable/, journal/ markdown files
+    mcp.json         # optional: your MCP servers (tools experts can use)
   chats/             # gitignored: chat history and attachments
 ```
 
@@ -72,9 +73,18 @@ You are ...
 
 For memory, create `data/memory/my-expert/` with `readonly/`, `editable/` and `journal/` subfolders. [`docs/creating-experts.md`](docs/creating-experts.md) is the full guide: naming, prompt structure, memory layout and a test checklist.
 
+## Giving experts your tools (MCP)
+
+Experts can use any [MCP](https://modelcontextprotocol.io) server: your own scripts, local apps, remote services. Nothing is wired in by default, and without `data/mcp.json` experts work as before.
+
+1. List your servers in `data/mcp.json`, in the same format as Claude Code's `.mcp.json` (see [`mcp.example.json`](mcp.example.json)). Use absolute paths.
+2. Give an expert the servers it should use, by name, in its frontmatter: `tools: [my-tools]`. Each expert gets only what it lists.
+
+Changes apply from the next message, no restart. Local (stdio) servers get the calling expert's id in the `EXPERT_CHAT_EXPERT_ID` environment variable.
+
 ## Security
 
-Experts run `claude` with `--permission-mode bypassPermissions` and only the tools the app grants: `WebFetch` and `WebSearch` always, plus `Read`/`Edit`/`Write` when the expert has memory or the chat has attachments. There is no shell tool, and MCP servers from your claude.ai account are disabled.
+Experts run `claude` with `--permission-mode bypassPermissions` and only the tools the app grants: `WebFetch` and `WebSearch` always, plus `Read`/`Edit`/`Write` when the expert has memory or the chat has attachments. There is no shell tool, and MCP servers from your claude.ai account are disabled: an expert gets only the MCP servers its `tools:` names from `data/mcp.json`, and can call all of their tools without asking.
 
 The memory folder is where experts are told to work, not a sandbox: `Read`/`Edit`/`Write` can reach any file the server process can, and web fetches can reach any URL. Run it in a VM or container that only holds what the experts may see.
 

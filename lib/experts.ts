@@ -15,6 +15,14 @@ export async function listExperts(): Promise<ExpertConfig[]> {
   return experts;
 }
 
+function parseToolServers(id: string, value: unknown): string[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || !value.every((v) => typeof v === "string" && /^[A-Za-z0-9_-]+$/.test(v))) {
+    throw new Error(`Expert "${id}": \`tools\` must be a list of MCP server names from data/mcp.json.`);
+  }
+  return [...new Set(value as string[])];
+}
+
 export async function loadExpert(id: string): Promise<ExpertConfig> {
   const filePath = path.join(EXPERTS_DIR, `${id}.md`);
   const raw = await fs.readFile(filePath, "utf-8");
@@ -46,6 +54,7 @@ export async function loadExpert(id: string): Promise<ExpertConfig> {
     model: data.model || (await getSettings()).expertModel,
     modelOverride: Boolean(data.model),
     chime: data.chime === true,
+    toolServers: parseToolServers(id, data.tools),
     memoryDir,
     systemPrompt: content.trim(),
   };

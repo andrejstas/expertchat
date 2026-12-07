@@ -11,6 +11,7 @@ import {
 import type { ChatRequest, ChatMessage, ExpertConfig, MemoryFile } from "@/lib/types";
 import { NextRequest } from "next/server";
 import { snapshotMemory, diffSnapshots } from "@/lib/memoryDiff";
+import { mcpForExpert } from "@/lib/mcp";
 import path from "node:path";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +31,15 @@ export async function POST(req: NextRequest) {
     listExperts(),
   ]);
   const inventory = await loadMemoryInventory(expert.memoryDir);
+  let mcp;
+  try {
+    mcp = await mcpForExpert(expert.id, expert.toolServers);
+  } catch (e) {
+    return new Response((e as Error).message, { status: 500 });
+  }
+  if (mcp.missing.length > 0) {
+    console.warn(`[mcp] expert "${expert.id}": not in data/mcp.json, skipped: ${mcp.missing.join(", ")}`);
+  }
   const otherExperts = allExperts.filter((e) => e.id !== expertId);
 
   const latest = messages[messages.length - 1];
@@ -92,7 +102,8 @@ export async function POST(req: NextRequest) {
   const resumable =
     session &&
     session.messageCount === priorTurns.length &&
-    session.fingerprint === fingerprintMessages(priorTurns)
+    session.fingerprint === fingerprintMessages(priorTurns) &&
+    (session.tools ?? "") === mcp.key
       ? session.sessionId
       : null;
   if (chatId && session) await clearChatSession(expertId, chatId);
@@ -135,6 +146,7 @@ export async function POST(req: NextRequest) {
       signal: req.signal,
       resume: resume ?? undefined,
       persistSession: chatId != null,
+      mcpConfig: mcp.config,
     }).events;
 
   const encoder = new TextEncoder();
@@ -210,6 +222,7 @@ export async function POST(req: NextRequest) {
               { role: "user", content: latest.content },
               { role: "assistant", content: replyText },
             ]),
+            tools: mcp.key,
           });
         }
       } catch (err) {

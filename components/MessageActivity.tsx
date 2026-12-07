@@ -158,7 +158,7 @@ function ToolDetail({
         className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left hover:bg-ink-850/50 transition"
       >
         <span className="text-[10.5px] uppercase tracking-wider text-ink-400 font-semibold">
-          {toolIcon(tool.name)} {tool.name}
+          {toolIcon(tool.name)} {toolLabel(tool.name)}
         </span>
         <span className="text-[11px] text-ink-300 font-mono truncate flex-1">
           {describeInput(tool)}
@@ -203,6 +203,11 @@ function ToolDetail({
   );
 }
 
+export function toolLabel(name: string): string {
+  const mcp = /^mcp__(.+?)__(.+)$/.exec(name);
+  return mcp ? `${mcp[1]} · ${mcp[2]}` : name;
+}
+
 function toolIcon(name: string): string {
   if (name === "Read") return "📖";
   if (name === "Edit") return "✏️";
@@ -221,7 +226,7 @@ function verb(name: string): string {
   if (name === "Write") return "Writing";
   if (name === "WebSearch") return "Searching";
   if (name === "WebFetch") return "Fetching";
-  return name;
+  return toolLabel(name);
 }
 
 function describeInput(tool: ToolCall): string {

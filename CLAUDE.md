@@ -70,6 +70,7 @@ lib/
   dataDir.ts              # DATA_DIR / EXPERTS_DIR / MEMORY_DIR (default ./data)
   memoryDiff.ts           # snapshot an expert's memory dir + line diff into hunks (server-only)
   memory.ts               # safety helpers for memory paths
+  mcp.ts                  # data/mcp.json registry → per-expert --mcp-config (+ session key)
   types.ts
 
 docs/creating-experts.md  # the expert guide (also fed to the draft endpoint)
@@ -82,11 +83,12 @@ chats/<id>/               # auto-created: <chatId>.jsonl + .attachments/ per cha
 ## Important conventions
 
 - **No `@anthropic-ai/sdk` calls.** Everything goes through `claude` CLI subprocess (this is what makes it Max-billed instead of API-billed). `lib/claude-cli.ts:spawnEnv` strips `ANTHROPIC_API_KEY` before spawn so the CLI uses OAuth.
-- **MCP servers are disabled** via `--strict-mcp-config` so spawned `claude` doesn't pick up Gmail/Drive/Calendar tools from the user's claude.ai integrations.
+- **MCP only from `data/mcp.json`, per expert.** `--strict-mcp-config` keeps out the user's claude.ai integrations (Gmail/Drive/Calendar). An expert's `tools: [...]` frontmatter picks servers from `data/mcp.json` (Claude Code `.mcp.json` format); the chat route passes them via `--mcp-config` and stdio servers get `EXPERT_CHAT_EXPERT_ID`. The app must stay tool-agnostic: nothing in it may know about specific servers (dashboard, browser…), and no `mcp.json` = no MCP.
+- **The MCP key is part of the session check.** `ChatSession.tools` stores the hash of the expert's MCP config; a mismatch starts a new session. Resuming a CLI session after a tool was removed makes the model return an empty reply.
 - **Memory writing rules** live in `app/api/chat/route.ts:formatMemorySection`. They tell experts: read freely, write rarely. Don't duplicate these in expert prompts.
 - **Models are set in the UI**, not in code: the model pill in the chat header (all experts). Stored in `.settings.json` (gitignored) via `/api/settings`; defaults and the dropdown list live in `lib/models.ts`. An expert's `model:` frontmatter overrides the global choice (its pill then becomes read-only). Don't hardcode model ids in expert files.
 - **Per-chat effort** is stored in the chat's JSONL meta line and passed to `--effort`. Default is `xhigh`.
-- **Tools wired**: `WebFetch` and `WebSearch` are always on for every expert. `Read` / `Edit` / `Write` are enabled when the expert has memory **or** when the user has attached files in this chat.
+- **Tools wired**: `WebFetch` and `WebSearch` are always on for every expert. `Read` / `Edit` / `Write` are enabled when the expert has memory **or** when the user has attached files in this chat. MCP tools come from the expert's `tools:` (see above).
 - **Attachments use Path A (Read-tool transport).** Files saved under `chats/<expert>/<chatId>.attachments/`. The chat route extends `--add-dir` to include that directory and appends `[attached image: /path]` hints to the prompt; the model uses the `Read` tool to load them. We do *not* use `--input-format stream-json` to pass content blocks. HEIC/HEIF (Mac/iPhone photos) is converted to JPEG on upload (`heic-convert`, kept out of the bundle via `serverExternalPackages`), because neither the Read tool nor Chrome can show HEIC.
 - **Mermaid + iCal are universal.** The chat route injects ```mermaid``` and ```ics``` instructions into every system prompt. Don't put them in individual expert prompts.
 - **Message queue (client-only, max 3).** Sending while a reply streams puts the message in `queue` in `ChatPanel`; an effect sends the next one when `busy` turns false, so it always runs with fresh `messages`. Stop and switching chat/expert put queued text and files back into the input. Not persisted.

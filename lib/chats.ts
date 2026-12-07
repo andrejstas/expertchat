@@ -347,6 +347,8 @@ export interface ChatSession {
   sessionId: string;
   messageCount: number;
   fingerprint: string;
+  /** ExpertMcp.key of the turn that saved it; absent in sessions saved before MCP tools. */
+  tools?: string;
 }
 
 const SAFE_ID = /^[A-Za-z0-9_-]+$/;

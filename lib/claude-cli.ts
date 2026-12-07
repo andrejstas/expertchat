@@ -4,6 +4,7 @@ import os from "node:os";
 import fs from "node:fs";
 import crypto from "node:crypto";
 import { recordUsage } from "./usage";
+import type { McpConfig } from "./mcp";
 
 function recordFromResultEvent(evt: any) {
   const u = evt?.usage;
@@ -90,6 +91,7 @@ export interface StreamChatOptions extends ClaudeRunOptions {
   signal?: AbortSignal;
   resume?: string;
   persistSession?: boolean;
+  mcpConfig?: McpConfig | null;
 }
 
 export function streamClaudeChat(opts: StreamChatOptions): {
@@ -125,6 +127,12 @@ export function streamClaudeChat(opts: StreamChatOptions): {
   if (opts.effort) {
     args.push("--effort", opts.effort);
   }
+  let mcpConfigFile: string | null = null;
+  if (opts.mcpConfig) {
+    mcpConfigFile = path.join(os.tmpdir(), `expert-chat-mcp-${crypto.randomUUID()}.json`);
+    fs.writeFileSync(mcpConfigFile, JSON.stringify(opts.mcpConfig), "utf8");
+    args.push("--mcp-config", mcpConfigFile);
+  }
 
   // Prompt goes via stdin: it carries the prior transcript, which can exceed
   // the ~128 KB argv limit.
@@ -135,6 +143,7 @@ export function streamClaudeChat(opts: StreamChatOptions): {
 
   const cleanup = () => {
     fs.promises.unlink(sysPromptFile).catch(() => {});
+    if (mcpConfigFile) fs.promises.unlink(mcpConfigFile).catch(() => {});
   };
 
   // Wire abort: when caller aborts (typically client disconnect), kill the proc.

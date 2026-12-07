@@ -6,6 +6,8 @@ export interface ExpertConfig {
   modelOverride: boolean;
   /** Frontmatter `chime: true`: a soft sound when this expert finishes a reply. */
   chime: boolean;
+  /** Frontmatter `tools: [...]`: names of MCP servers from data/mcp.json this expert may use. */
+  toolServers: string[];
   memoryDir: string | null;
   systemPrompt: string;
 }

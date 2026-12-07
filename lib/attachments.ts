@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import heicConvert from "heic-convert";
 
 const CHATS_ROOT = "chats";
 const ATTACHMENTS_SUFFIX = ".attachments";
@@ -11,6 +12,8 @@ const ALLOWED: Record<string, string> = {
   "image/jpg": "jpg",
   "image/webp": "webp",
   "image/gif": "gif",
+  "image/heic": "jpg", // converted to JPEG on save
+  "image/heif": "jpg",
   "application/pdf": "pdf",
   "text/plain": "txt",
   "text/markdown": "md",
@@ -22,6 +25,8 @@ const EXT_TO_MIME: Record<string, string> = {
   jpeg: "image/jpeg",
   webp: "image/webp",
   gif: "image/gif",
+  heic: "image/heic",
+  heif: "image/heif",
   pdf: "application/pdf",
   txt: "text/plain",
   md: "text/markdown",
@@ -32,7 +37,15 @@ const MIME_ALIASES: Record<string, string> = {
   "text/x-markdown": "text/markdown",
   "application/markdown": "text/markdown",
   "application/x-markdown": "text/markdown",
+  "image/heic-sequence": "image/heic",
+  "image/heif-sequence": "image/heif",
 };
+
+// Mac / iPhone photos. Neither the model's Read tool nor Chrome can show HEIC,
+// so it's stored as JPEG.
+function isHeic(mime: string): boolean {
+  return mime === "image/heic" || mime === "image/heif";
+}
 
 export const MAX_BYTES = 5 * 1024 * 1024;
 
@@ -90,6 +103,14 @@ export async function saveAttachment(
 ): Promise<AttachmentMeta> {
   if (!isAllowedMime(mime)) throw new Error(`unsupported type: ${mime}`);
   if (bytes.length > MAX_BYTES) throw new Error(`file too large: ${bytes.length}`);
+  if (isHeic(mime)) {
+    try {
+      bytes = Buffer.from(await heicConvert({ buffer: bytes, format: "JPEG", quality: 0.85 }));
+    } catch (e) {
+      throw new Error(`could not convert HEIC: ${(e as Error).message}`);
+    }
+    mime = "image/jpeg";
+  }
 
   const dir = await ensureAttachmentsDir(expertId, chatId);
   const ext = extensionFor(mime, originalName.split(".").pop() ?? "bin");

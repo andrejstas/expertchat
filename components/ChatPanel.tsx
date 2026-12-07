@@ -194,11 +194,12 @@ function applyEventToLive(live: LiveState, evt: any): LiveState {
 
 const ALLOWED_MIMES = new Set([
   "image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif",
+  "image/heic", "image/heif",
   "application/pdf", "text/plain", "text/markdown",
   "text/x-markdown", "application/markdown", "application/x-markdown",
 ]);
 const ALLOWED_EXTS = new Set([
-  "png", "jpg", "jpeg", "webp", "gif", "pdf", "txt", "md", "markdown",
+  "png", "jpg", "jpeg", "webp", "gif", "heic", "heif", "pdf", "txt", "md", "markdown",
 ]);
 const MAX_BYTES = 5 * 1024 * 1024;
 
@@ -1016,7 +1017,9 @@ export default function ChatPanel({
         showToast(`Too large: ${f.name} (${(f.size / 1024 / 1024).toFixed(1)} MB > 5 MB)`);
         continue;
       }
-      const previewUrl = f.type.startsWith("image/") ? URL.createObjectURL(f) : null;
+      // HEIC has no browser preview outside Safari; the chip shows "HEIC" instead.
+      const isHeic = /^image\/hei[cf]$/.test(f.type) || /\.hei[cf]$/i.test(f.name);
+      const previewUrl = f.type.startsWith("image/") && !isHeic ? URL.createObjectURL(f) : null;
       next.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, file: f, previewUrl });
     }
     if (next.length > 0) setPending((p) => [...p, ...next]);
@@ -1557,7 +1560,7 @@ export default function ChatPanel({
                 ref={fileInputRef}
                 type="file"
                 multiple
-                accept="image/png,image/jpeg,image/webp,image/gif,application/pdf,text/plain,text/markdown,.md,.markdown,.txt"
+                accept="image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif,.heic,.heif,application/pdf,text/plain,text/markdown,.md,.markdown,.txt"
                 className="hidden"
                 onChange={(e) => {
                   if (e.target.files) addFiles(e.target.files);

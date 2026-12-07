@@ -102,7 +102,7 @@ function whereClause(table: string, where: Condition[]): { sql: string; params: 
 }
 
 function result(value: unknown) {
-  return { content: [{ type: "text" as const, text: JSON.stringify(value, null, 1) }] };
+  return { content: [{ type: "text" as const, text: JSON.stringify(value) }] };
 }
 
 // Expected problems (unknown table, bad column, constraint violations) go back to
@@ -265,18 +265,20 @@ server.registerTool(
 server.registerTool(
   "query",
   {
-    description: `Read rows from one of your tables. Conditions are ANDed. Default limit 100, max ${MAX_ROWS}.`,
+    description: `Read rows from one of your tables. Conditions are ANDed. Default limit 100, max ${MAX_ROWS}. Rows come without created_at, updated_at and created_by unless include_meta is true. When more rows match than were returned, the result has next_offset: pass it as offset to get the next page.`,
     inputSchema: {
       table: z.string(),
       where: z.array(condition).optional(),
+      include_meta: z.boolean().optional().describe("also return created_at, updated_at, created_by"),
       order_by: z.array(z.object({ column: z.string(), desc: z.boolean().optional() })).optional(),
       limit: z.number().int().min(1).max(MAX_ROWS).optional(),
       offset: z.number().int().min(0).optional(),
     },
   },
-  tool(({ table, where = [], order_by = [], limit = 100, offset = 0 }: {
+  tool(({ table, where = [], include_meta = false, order_by = [], limit = 100, offset = 0 }: {
     table: string;
     where?: Condition[];
+    include_meta?: boolean;
     order_by?: { column: string; desc?: boolean }[];
     limit?: number;
     offset?: number;
@@ -288,8 +290,11 @@ server.registerTool(
       ? ` ORDER BY ${order_by.map((o) => `${quote(o.column)}${o.desc ? " DESC" : ""}`).join(", ")}`
       : " ORDER BY id";
     const { n } = db.prepare(`SELECT count(*) AS n FROM ${physical(table)}${w.sql}`).get(...w.params) as { n: number };
-    const rows = db.prepare(`SELECT * FROM ${physical(table)}${w.sql}${order} LIMIT ? OFFSET ?`).all(...w.params, limit, offset);
-    return { total: n, rows };
+    const meta = AUTO_COLUMNS.filter((c) => c !== "id");
+    const columns = include_meta ? "*" : columnsOf(table).map((c) => c.name).filter((c) => !meta.includes(c)).map(quote).join(", ");
+    const rows = db.prepare(`SELECT ${columns} FROM ${physical(table)}${w.sql}${order} LIMIT ? OFFSET ?`).all(...w.params, limit, offset);
+    const next = offset + rows.length;
+    return { total: n, rows, ...(next < n ? { next_offset: next } : {}) };
   }),
 );
 

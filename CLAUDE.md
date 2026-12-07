@@ -110,6 +110,7 @@ chats/<id>/               # auto-created: <chatId>.jsonl + .attachments/ per cha
 - `npm run prod` — the everyday way to run it: production server on port 3000, built into `.next-prod` only when there is no build yet. Code edits show up after `npm run rebuild` (the Rebuild button in the Dev dashboard) and a restart (experts/memory are read at runtime, no rebuild needed).
 - `npm run dev` — dev server on port 3000 (hot reload, much slower). Both use port 3000; `npm run prod` stops a running dev server first.
 - `npx tsc --noEmit` — type check (no build artifacts).
+- `npm test` — all tests, via Node's built-in runner (`node --test` finds `*.test.mjs` / `*.test.ts` anywhere outside `node_modules`). Today: `mcp/db/server.test.mjs`, the db server's rules (ownership, no raw SQL, typing, paging) against a throwaway DB; run it after any change to `mcp/db/server.ts`. New tests: name them `*.test.mjs` or `*.test.ts` and use `node:test`.
 
 ## Don't
 

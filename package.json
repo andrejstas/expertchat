@@ -9,7 +9,8 @@
     "start": "next start",
     "lint": "next lint",
     "prod": "sh scripts/prod.sh",
-    "rebuild": "NEXT_DIST_DIR=.next-prod next build"
+    "rebuild": "NEXT_DIST_DIR=.next-prod next build",
+    "test": "node --no-warnings --test"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.32.1",

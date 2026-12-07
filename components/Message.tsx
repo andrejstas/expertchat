@@ -1,5 +1,5 @@
 "use client";
-import { memo } from "react";
+import { memo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
@@ -11,6 +11,7 @@ import LiveStatus, { type LiveState } from "./LiveStatus";
 import IcsBlock from "./IcsBlock";
 import MermaidBlock from "./MermaidBlock";
 import ChangesList from "./ChangesList";
+import ImageLightbox from "./ImageLightbox";
 import type { FileChange } from "@/lib/types";
 
 export interface ToolEvent {
@@ -170,13 +171,7 @@ function MessageBase({
               <ThinkingDots />
             ) : isUser ? (
               <div>
-                {attachments && attachments.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 mb-2">
-                    {attachments.map((a, i) => (
-                      <AttachmentTile key={i} att={a} />
-                    ))}
-                  </div>
-                )}
+                {attachments && attachments.length > 0 && <Attachments attachments={attachments} />}
                 {content && (
                   <div className="whitespace-pre-wrap leading-relaxed text-[14px]">{content}</div>
                 )}
@@ -258,23 +253,40 @@ function toolVerb(name: string): string {
   return name;
 }
 
-function AttachmentTile({ att }: { att: AttachmentRefMin }) {
+const rawUrl = (att: AttachmentRefMin) => `/api/attachments/raw?path=${encodeURIComponent(att.relPath)}`;
+
+function Attachments({ attachments }: { attachments: AttachmentRefMin[] }) {
+  const images = attachments.filter((a) => a.type === "image");
+  const [open, setOpen] = useState<number | null>(null);
+  return (
+    <div className="flex flex-wrap gap-1.5 mb-2">
+      {attachments.map((a, i) => (
+        <AttachmentTile key={i} att={a} onOpen={() => setOpen(images.indexOf(a))} />
+      ))}
+      {open !== null && (
+        <ImageLightbox
+          images={images.map((a) => ({ src: rawUrl(a), alt: a.name }))}
+          index={open}
+          onIndex={setOpen}
+          onClose={() => setOpen(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+function AttachmentTile({ att, onOpen }: { att: AttachmentRefMin; onOpen: () => void }) {
   const ext = att.name.split(".").pop()?.toUpperCase() ?? "?";
   if (att.type === "image") {
     return (
-      <a
-        href={`/api/attachments/raw?path=${encodeURIComponent(att.relPath)}`}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="block rounded-lg overflow-hidden border border-white/15 bg-black/20 hover:border-white/30 transition"
+      <button
+        type="button"
+        onClick={onOpen}
+        className="block rounded-lg overflow-hidden border border-white/15 bg-black/20 hover:border-white/30 transition cursor-zoom-in"
         title={`${att.name} · ${(att.size / 1024).toFixed(0)} KB`}
       >
-        <img
-          src={`/api/attachments/raw?path=${encodeURIComponent(att.relPath)}`}
-          alt={att.name}
-          className="block max-w-[220px] max-h-[160px] object-cover"
-        />
-      </a>
+        <img src={rawUrl(att)} alt={att.name} className="block max-w-[220px] max-h-[160px] object-cover" />
+      </button>
     );
   }
   return (

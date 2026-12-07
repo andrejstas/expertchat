@@ -36,7 +36,7 @@ try {
 const org = await as("organizer");
 const jh = await as("job-hunter");
 const tools = (await org.c.listTools()).tools.map((t) => t.name);
-await check("tools listed", tools.join(",") === "list_tables,create_table,add_column,insert,query,update,delete", tools.join(","));
+await check("tools listed", tools.join(",") === "list_tables,create_table,add_column,insert,query,update,delete,set_access", tools.join(","));
 
 let r = await org.call("create_table", { name: "tasks", description: "Things to do", columns: [
   { name: "title", type: "text", required: true }, { name: "status", type: "text" }, { name: "due", type: "text" }, { name: "priority", type: "integer" } ] });

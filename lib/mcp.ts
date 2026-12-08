@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
-import { DATA_DIR, DB_DUMP_PATH, DB_PATH, EXPERTS_DIR } from "./dataDir";
+import { DATA_DIR, DB_DUMP_PATH, DB_PATH, EXPERTS_DIR, MEMORY_DIR, SHARED_RULES_PATH } from "./dataDir";
 
 // Same format as Claude Code's .mcp.json: { "mcpServers": { "<name>": { ... } } }.
 export const MCP_CONFIG_FILE = path.join(DATA_DIR, "mcp.json");
@@ -25,6 +25,16 @@ const BUILTIN_SERVERS: Record<string, () => ServerConfig> = {
       EXPERT_CHAT_DB_PATH: DB_PATH,
       EXPERT_CHAT_DB_DUMP_PATH: DB_DUMP_PATH,
       EXPERT_CHAT_EXPERTS_DIR: EXPERTS_DIR,
+    },
+  }),
+  experts: () => ({
+    command: process.execPath,
+    args: ["--no-warnings", path.join(process.cwd(), "mcp", "experts", "server.ts")],
+    env: {
+      EXPERT_CHAT_EXPERTS_DIR: EXPERTS_DIR,
+      EXPERT_CHAT_MEMORY_DIR: MEMORY_DIR,
+      EXPERT_CHAT_MCP_CONFIG: MCP_CONFIG_FILE,
+      EXPERT_CHAT_SHARED_RULES: SHARED_RULES_PATH,
     },
   }),
 };

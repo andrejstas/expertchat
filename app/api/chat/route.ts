@@ -12,7 +12,7 @@ import type { ChatRequest } from "@/lib/types";
 import { NextRequest } from "next/server";
 import { snapshotMemory, diffSnapshots } from "@/lib/memoryDiff";
 import { mcpForExpert } from "@/lib/mcp";
-import { SHARED_RULES_PATH } from "@/lib/dataDir";
+import { EXPERTS_DIR, SHARED_RULES_PATH } from "@/lib/dataDir";
 import { markRead, unreadFor } from "@/lib/mailbox";
 import {
   CALENDAR_SECTION,
@@ -26,6 +26,7 @@ import {
   readSharedRules,
 } from "@/lib/sharedPrompt";
 import path from "node:path";
+import fs from "node:fs/promises";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -171,9 +172,17 @@ export async function POST(req: NextRequest) {
 
   const encoder = new TextEncoder();
   // Snapshot memory before the expert runs; after each Edit/Write the diff against
-  // this is streamed as a "changes" event and saved with the reply.
+  // this is streamed as a "changes" event and saved with the reply. An expert with the
+  // built-in "experts" tool can edit other experts' files, so those are diffed too.
   const memoryDir = hasMemory ? expert.memoryDir! : null;
   const memoryBefore = memoryDir ? await snapshotMemory(memoryDir) : null;
+  const expertsDir = expert.toolServers.includes("experts") ? EXPERTS_DIR : null;
+  const expertsBefore = expertsDir ? await snapshotMemory(expertsDir) : null;
+  const snapshotShared = async () => {
+    const text = await fs.readFile(SHARED_RULES_PATH, "utf-8").catch(() => undefined);
+    return new Map(text === undefined ? [] : [["shared.md", text]]);
+  };
+  const sharedBefore = expertsDir ? await snapshotShared() : null;
 
   const readable = new ReadableStream({
     async start(controller) {
@@ -191,8 +200,14 @@ export async function POST(req: NextRequest) {
       const writeToolIds = new Set<string>();
       let lastChangesKey = "[]";
       const reportChanges = async () => {
-        if (!memoryDir || !memoryBefore) return;
-        const changes = diffSnapshots(memoryBefore, await snapshotMemory(memoryDir));
+        if (!memoryDir && !expertsDir) return;
+        const changes = [
+          ...(memoryDir && memoryBefore ? diffSnapshots(memoryBefore, await snapshotMemory(memoryDir)) : []),
+          ...(expertsDir && expertsBefore
+            ? diffSnapshots(expertsBefore, await snapshotMemory(expertsDir)).map((c) => ({ ...c, path: `experts/${c.path}` }))
+            : []),
+          ...(sharedBefore ? diffSnapshots(sharedBefore, await snapshotShared()) : []),
+        ];
         const key = JSON.stringify(changes);
         if (key === lastChangesKey) return;
         lastChangesKey = key;
@@ -221,7 +236,7 @@ export async function POST(req: NextRequest) {
             }
             produced = true;
             if (evt.type === "text") replyText += evt.delta;
-            if (evt.type === "tool_use" && (evt.name === "Edit" || evt.name === "Write")) {
+            if (evt.type === "tool_use" && (evt.name === "Edit" || evt.name === "Write" || evt.name === "mcp__experts__edit_expert" || evt.name === "mcp__experts__edit_shared")) {
               writeToolIds.add(evt.id);
             }
             send(evt);

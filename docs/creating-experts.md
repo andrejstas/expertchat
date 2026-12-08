@@ -27,7 +27,7 @@ Optional frontmatter:
 
 - `model: <model-id>` — override the model for this expert only. Default: the global model picked in the chat header (stored in `.settings.json`). Leave it out unless the expert genuinely needs a different model.
 - `memoryDir: <path>` — custom memory location. Default: `data/memory/<id>/`. Relative paths resolve from the `data/experts/` folder.
-- `tools: [name, ...]` — MCP servers this expert may use: the built-in `db` (its own tables in `data/db.sqlite`) or servers from `data/mcp.json` (see the README). Give only what the expert's job needs; leave it out for a purely conversational expert. Every expert gets the built-in `mail` (messages to other experts) without listing it.
+- `tools: [name, ...]` — MCP servers this expert may use: the built-in `db` (its own tables in `data/db.sqlite`), the built-in `experts` (reads and, after approval, edits other experts; only for the Expert Auditor) or servers from `data/mcp.json` (see the README). Give only what the expert's job needs; leave it out for a purely conversational expert. Every expert gets the built-in `mail` (messages to other experts) without listing it.
 - `chime: true` — play a soft chime when this expert finishes a reply (e.g. for long, research-heavy answers you wait for in another tab). The "Sound when a reply finishes" checkbox in the sidebar turns it off for all experts.
 
 ## 3. System prompt structure

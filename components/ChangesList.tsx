@@ -29,7 +29,7 @@ export default function ChangesList({ changes }: { changes: FileChange[] }) {
   return (
     <div className="mt-2 rounded-xl border border-ink-800 bg-ink-925 overflow-hidden">
       <div className="px-3 py-1.5 text-[10.5px] uppercase tracking-wider text-ink-400 font-semibold border-b border-ink-850">
-        Memory changes · {changes.length} {changes.length === 1 ? "file" : "files"}
+        {changes.some((c) => c.path.startsWith("experts/") || c.path === "shared.md") ? "Changes" : "Memory changes"} · {changes.length} {changes.length === 1 ? "file" : "files"}
       </div>
       {changes.map((c) => {
         const isOpen = open.has(c.path);

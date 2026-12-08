@@ -17,7 +17,7 @@ No API key and no per-token bill: it runs on the [Claude Code](https://docs.clau
 - **Don't wait, queue.** Send up to 3 more messages while a reply is still streaming.
 - **More than text.** Mermaid diagrams, "Add to calendar" cards, and images, PDFs and text files via drag and drop.
 - **Nothing hidden.** Thinking and tool calls stream live in a collapsible strip above each reply.
-- **The everyday basics.** Multiple chats per expert, ⌘K search across all of them, edit-and-resend, regenerate, per-chat effort, per-expert model, and a usage bar for your subscription quota.
+- **The everyday basics.** Multiple chats per expert, ⌘K search across all of them, edit-and-resend, regenerate, per-chat effort, and per-expert model.
 
 ## Requirements
 
@@ -53,10 +53,7 @@ expert-chat/
 
 Set `EXPERT_CHAT_DATA_DIR` to keep `data/` somewhere else. The app starts with no experts; add one with the **+** button or by hand.
 
-The app also creates a few local files the first time it needs them. They're gitignored, so there's nothing to set up:
-
-- `.settings.json`: the expert model you pick in the UI (defaults in `lib/models.ts`)
-- `.usage.jsonl`, `.usage-config.json`: usage tracking and its calibration for the usage bar
+The app also creates `.settings.json` the first time it needs it: the expert model you pick in the UI (defaults in `lib/models.ts`). It's gitignored, so there's nothing to set up.
 
 ## Adding an expert
 

@@ -34,7 +34,6 @@ app/
     db/
       tables, rows        # an expert's own db tables; rows: GET a page of 100, PATCH one row (user edits)
     settings/             # GET/PATCH global settings (expert model, chime)
-    usage/                # local usage tracking + sync calibration
     attachments/
       upload, raw         # multipart upload + path-restricted file serving
     vm-stats/             # /proc/loadavg + /proc/meminfo poller
@@ -45,7 +44,7 @@ public/icon.svg           # default favicon (not app/icon.svg — file-based ico
 
 components/
   ChatPanel.tsx           # main chat UI (state machine for messages, edits, attachments, ⌘K)
-  ExpertSidebar.tsx       # left sidebar with experts + chat list (footer: usage + VM stats)
+  ExpertSidebar.tsx       # left sidebar with experts + chat list (footer: VM stats + link to claude.ai usage)
   MemoryPanel.tsx         # right resizable panel: Memory | DB toggle; memory files, search + inline editor
   DbView.tsx              # DB side of that panel: the expert's own tables, 100 rows per page, row edit form
   highlight.tsx           # <mark>s query matches (⌘K palette + memory search)
@@ -66,7 +65,6 @@ lib/
   chats.ts                # multi-chat persistence (jsonl per chat) + per-chat effort
   attachments.ts          # save/delete attachments under chats/<expert>/<chatId>.attachments/
   expertColor.ts          # deterministic palette assignment (7 colours, violet excluded)
-  usage.ts                # local usage tracking with offset-based sync
   models.ts               # model dropdown options + defaults (client-safe)
   expertId.ts             # expert id validation + slugify (client-safe)
   settings.ts             # .settings.json read/write

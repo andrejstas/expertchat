@@ -3,20 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import fs from "node:fs";
 import crypto from "node:crypto";
-import { recordUsage } from "./usage";
 import type { McpConfig } from "./mcp";
-
-function recordFromResultEvent(evt: any) {
-  const u = evt?.usage;
-  if (!u) return;
-  void recordUsage({
-    input: u.input_tokens ?? 0,
-    output: u.output_tokens ?? 0,
-    cacheCreation: u.cache_creation_input_tokens ?? 0,
-    cacheRead: u.cache_read_input_tokens ?? 0,
-    cost: typeof evt.total_cost_usd === "number" ? evt.total_cost_usd : 0,
-  });
-}
 
 // One-shot, tool-less calls (expert drafting).
 const ONESHOT_FLAGS = [
@@ -61,7 +48,6 @@ export async function runClaudeJson(opts: ClaudeRunOptions): Promise<string> {
       }
       try {
         const parsed = JSON.parse(stdout);
-        recordFromResultEvent(parsed);
         if (parsed.is_error) {
           reject(new Error(parsed.result || "claude returned error"));
           return;
@@ -228,7 +214,6 @@ export function streamClaudeChat(opts: StreamChatOptions): {
             }
           }
         } else if (evt.type === "result") {
-          recordFromResultEvent(evt);
           const errors = Array.isArray(evt.errors) ? evt.errors.join("; ") : "";
           yield {
             type: "result",

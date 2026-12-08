@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { expertColorClasses } from "@/lib/expertColor";
 import { ExpertAvatar } from "./ExpertAvatar";
-import UsageBar from "./UsageBar";
 import type { ChatMeta } from "./ChatPanel";
 
 interface VMStats {
@@ -142,7 +141,6 @@ export default function ExpertSidebar({
       </div>
 
       <div className="border-t border-blend p-3">
-        <UsageBar />
         <VMStatsLine />
       </div>
     </aside>
@@ -377,7 +375,7 @@ function VMStatsLine() {
     : "Loading VM stats…";
 
   return (
-    <div className="flex items-center gap-2 mt-2.5 pl-1 font-mono text-[10px]" title={tooltip}>
+    <div className="flex items-center gap-2 pl-1 font-mono text-[10px]" title={tooltip}>
       <span className="relative flex w-2 h-2">
         <span className="absolute inset-0 rounded-full bg-emerald-400 opacity-50 animate-shimmer-slow" />
         <span className="relative rounded-full w-2 h-2 bg-emerald-400" />
@@ -387,6 +385,20 @@ function VMStatsLine() {
       <span className={memColor}>MEM {stats?.memUsedPct ?? "·"}%</span>
       <span className="text-ink-700">·</span>
       <span className="text-ink-500">Max</span>
+      <a
+        href="https://claude.ai/settings/usage"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="ml-auto text-ink-500 hover:text-ink-200 p-0.5 rounded transition"
+        title="Open usage on claude.ai"
+        aria-label="Open usage on claude.ai"
+      >
+        <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M9 3h4v4" />
+          <path d="M13 3l-7 7" />
+          <path d="M11 9v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h3" />
+        </svg>
+      </a>
     </div>
   );
 }

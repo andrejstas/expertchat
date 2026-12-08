@@ -10,9 +10,7 @@ next-env.d.ts
 .env.local
 .idea
 
-# Local-only state — chats and usage tracking
-.usage.jsonl
-.usage-config.json
+# Local-only state — chats and settings
 .settings.json
 chats/
 

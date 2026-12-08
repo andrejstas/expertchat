@@ -5,6 +5,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { expertColorClasses } from "@/lib/expertColor";
 import { highlight } from "./highlight";
+import DbView from "./DbView";
 
 const MIN_WIDTH = 260;
 const MAX_WIDTH = 720;
@@ -68,6 +69,7 @@ export default function MemoryPanel({
   const dragStateRef = useRef<{ startX: number; startWidth: number } | null>(null);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<Map<string, string> | null>(null);
+  const [mode, setMode] = useState<"memory" | "db">("memory");
   const colors = expertColorClasses(expertId);
   const q = query.trim();
 
@@ -229,7 +231,18 @@ export default function MemoryPanel({
       </div>
       <div className="px-4 h-14 border-b border-blend flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-[13px] font-semibold tracking-tight text-ink-100">Memory</div>
+          <div className="flex items-center gap-0.5 -ml-1.5 text-[13px] font-semibold tracking-tight">
+            {(["memory", "db"] as const).map((m) => (
+              <button
+                key={m}
+                onClick={() => setMode(m)}
+                aria-pressed={mode === m}
+                className={`px-1.5 py-0.5 rounded-md transition ${mode === m ? "text-ink-100 bg-ink-850" : "text-ink-500 hover:text-ink-300"}`}
+              >
+                {m === "memory" ? "Memory" : "DB"}
+              </button>
+            ))}
+          </div>
           <div className="text-[10.5px] text-ink-500 truncate">{expertName}</div>
         </div>
         <button
@@ -244,7 +257,9 @@ export default function MemoryPanel({
       </div>
 
       <div className="flex-1 overflow-y-auto">
-        {openFile ? (
+        {mode === "db" ? (
+          <DbView key={expertId} expertId={expertId} refreshKey={refreshKey} />
+        ) : openFile ? (
           <div className="p-4 animate-fade-up">
             <div className="flex items-center justify-between mb-3 gap-2">
               <button
@@ -398,7 +413,7 @@ export default function MemoryPanel({
           })}
           </>
         )}
-        {openLoading && <div className="p-3 text-xs text-ink-500">Loading file…</div>}
+        {mode === "memory" && openLoading && <div className="p-3 text-xs text-ink-500">Loading file…</div>}
       </div>
     </aside>
   );

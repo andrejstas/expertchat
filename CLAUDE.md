@@ -31,6 +31,8 @@ app/
     experts/              # expert listing; draft (Claude writes prompt from a brief), create
     memory/
       list, file, search  # memory inventory + per-file GET/PUT (archived/* refused; readonly/* editable by the user) + full-text search
+    db/
+      tables, rows        # an expert's own db tables; rows: GET a page of 100, PATCH one row (user edits)
     settings/             # GET/PATCH global settings (expert model, chime)
     usage/                # local usage tracking + sync calibration
     attachments/
@@ -44,7 +46,8 @@ public/icon.svg           # default favicon (not app/icon.svg — file-based ico
 components/
   ChatPanel.tsx           # main chat UI (state machine for messages, edits, attachments, ⌘K)
   ExpertSidebar.tsx       # left sidebar with experts + chat list (footer: usage + VM stats)
-  MemoryPanel.tsx         # right resizable panel with memory files, search + inline editor
+  MemoryPanel.tsx         # right resizable panel: Memory | DB toggle; memory files, search + inline editor
+  DbView.tsx              # DB side of that panel: the expert's own tables, 100 rows per page, row edit form
   highlight.tsx           # <mark>s query matches (⌘K palette + memory search)
   Message.tsx             # one chat bubble (memoised); routes ```ics / ```mermaid to special blocks
   MessageActivity.tsx     # collapsible thinking + tool input/result strip above assistant bubbles
@@ -71,6 +74,7 @@ lib/
   memoryDiff.ts           # snapshot an expert's memory dir + line diff into hunks (server-only)
   memory.ts               # safety helpers for memory paths
   mcp.ts                  # built-in + data/mcp.json servers → per-expert --mcp-config (+ session key)
+  db.ts                   # the app's read/edit access to data/db.sqlite for the DB panel (rewrites db.sql after an edit)
 
 mcp/db/server.ts          # built-in "db" MCP server (node:sqlite, run as .ts by Node's type stripping)
 mcp/db/dump.ts            # data/db.sql text dump: written after every write, restore when db.sqlite is missing

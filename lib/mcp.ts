@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
-import { DATA_DIR } from "./dataDir";
+import { DATA_DIR, DB_DUMP_PATH, DB_PATH } from "./dataDir";
 
 // Same format as Claude Code's .mcp.json: { "mcpServers": { "<name>": { ... } } }.
 export const MCP_CONFIG_FILE = path.join(DATA_DIR, "mcp.json");
@@ -13,8 +13,8 @@ const BUILTIN_SERVERS: Record<string, () => ServerConfig> = {
     // --no-warnings: node:sqlite and type stripping print ExperimentalWarnings.
     args: ["--no-warnings", path.join(process.cwd(), "mcp", "db", "server.ts")],
     env: {
-      EXPERT_CHAT_DB_PATH: path.join(DATA_DIR, "db.sqlite"),
-      EXPERT_CHAT_DB_DUMP_PATH: path.join(DATA_DIR, "db.sql"),
+      EXPERT_CHAT_DB_PATH: DB_PATH,
+      EXPERT_CHAT_DB_DUMP_PATH: DB_DUMP_PATH,
     },
   }),
 };

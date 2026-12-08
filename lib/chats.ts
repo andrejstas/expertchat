@@ -353,6 +353,8 @@ export interface ChatSession {
   fingerprint: string;
   /** ExpertMcp.key of the turn that saved it; absent in sessions saved before MCP tools. */
   tools?: string;
+  /** Hash of the expert's own prompt and data/shared.md the session started with. */
+  prompt?: string;
 }
 
 const SAFE_ID = /^[A-Za-z0-9_-]+$/;

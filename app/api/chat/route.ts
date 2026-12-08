@@ -27,6 +27,7 @@ import {
 } from "@/lib/sharedPrompt";
 import path from "node:path";
 import fs from "node:fs/promises";
+import crypto from "node:crypto";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -72,6 +73,9 @@ export async function POST(req: NextRequest) {
 
   const sharedRules = readSharedRules(SHARED_RULES_PATH);
   if (sharedRules) systemPrompt += `\n\n${formatSharedRulesSection(sharedRules)}`;
+  // A resumed CLI session keeps the system prompt it started with and ignores a new
+  // --system-prompt-file, so an edit to these must start a new session.
+  const promptKey = crypto.createHash("sha256").update(JSON.stringify([expert.systemPrompt, sharedRules])).digest("hex");
 
   // Diagrams (Mermaid) — universal for all experts. The UI renders ` ```mermaid `
   // code blocks as actual diagrams, so use them whenever a visual would be clearer
@@ -123,7 +127,8 @@ export async function POST(req: NextRequest) {
     session &&
     session.messageCount === priorTurns.length &&
     session.fingerprint === fingerprintMessages(priorTurns) &&
-    (session.tools ?? "") === mcp.key
+    (session.tools ?? "") === mcp.key &&
+    session.prompt === promptKey
       ? session.sessionId
       : null;
   if (chatId && session) await clearChatSession(expertId, chatId);
@@ -262,6 +267,7 @@ export async function POST(req: NextRequest) {
               { role: "assistant", content: replyText },
             ]),
             tools: mcp.key,
+            prompt: promptKey,
           });
         }
       } catch (err) {

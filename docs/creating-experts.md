@@ -44,6 +44,15 @@ The body of the expert markdown file is the system prompt. Use these sections (i
 
 Keep it in second person (`You are X`, `Your job is Y`). Short, concrete, opinionated > long and hedged.
 
+**Number everything, so any instruction can be referred to** (by the user, the Expert Auditor or another rule: "Organizer 4.c"):
+
+- Sections: `## 1. ROLE`, `## 2. STYLE`, … Subsections, when a section needs them, are its points: `### 3.a Training`.
+- Points in a section: a letter at the start of each top-level bullet or standalone paragraph: `- **a)** …`, `**b)** …`. Written out, not a markdown numbered list, so the letters stay put.
+- Not lettered: sub-bullets, steps and examples inside a point, templates in RESPONSE FORMAT, a short intro line ending with ":" before the points, and a section with only one point.
+- Refer to a point as `4.c`, not "point 3" or a section name.
+- Keep references stable: add a new point at the end of its section, and don't re-letter the others when one is removed (a gap is fine).
+- The user's shared rules in `data/shared.md` are numbered `S.1`, `S.2`, … the same way.
+
 ## 4. Memory directory (optional but recommended)
 
 If the expert should track persistent state, create `data/memory/<id>/` with these subdirectories:

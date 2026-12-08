@@ -39,7 +39,7 @@ ${example ? `Example of an existing expert (match its level of concreteness, not
 
 DESCRIPTION: <one sentence for the sidebar, ending with "Speaks ${language}.">
 ===PROMPT===
-<the system prompt body: the 7 sections from the guide, as markdown "## " headings, written in ${language}>
+<the system prompt body: the 7 sections from the guide, numbered and with lettered points as the guide says, written in ${language}>
 
 Do not include frontmatter, memory writing rules, Mermaid or calendar instructions — the app injects those.${shared ? `\n\nThe app also adds these shared rules to every expert; don't repeat them in the prompt:\n\n<shared-rules>\n${shared}\n</shared-rules>` : ""}`;
 

@@ -76,7 +76,7 @@ export function listTables(owner: string): DbTable[] {
 export function readRows(owner: string, name: string, offset: number) {
   return withDb((db) => {
     const { sql, ...table } = describe(db, owner, name);
-    const rows = db.prepare(`SELECT * FROM ${sql} ORDER BY id LIMIT ? OFFSET ?`).all(PAGE_SIZE, offset) as DbRow[];
+    const rows = db.prepare(`SELECT * FROM ${sql} ORDER BY id DESC LIMIT ? OFFSET ?`).all(PAGE_SIZE, offset) as DbRow[];
     return { table, rows, total: table.rows, offset, limit: PAGE_SIZE };
   }, null);
 }

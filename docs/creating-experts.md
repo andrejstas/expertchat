@@ -73,3 +73,4 @@ Before considering the expert done:
 
 - The expert's system prompt is the **fastest lever** for behaviour change. Tighten/loosen rules here when the expert behaves wrong.
 - The memory writing rules ("read freely, write rarely") live in `lib/sharedPrompt.ts:formatMemorySection` and apply to all experts uniformly. Don't duplicate those rules in the expert prompt.
+- Your own rules for every expert (tone, language, conventions) go in `data/shared.md`, added to each system prompt right after the expert's own prompt (which wins where they differ). Don't copy them into expert prompts; keep the file short, every expert reads it on every message. Optional: no file, nothing added.

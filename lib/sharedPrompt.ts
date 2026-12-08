@@ -3,11 +3,26 @@
 // (current time, new mail). Shared by the chat route and the built-in "experts" tool
 // (mcp/experts/server.ts), which shows them to the Expert Auditor, so keep it free of
 // "@/" imports: Node runs it directly.
+import fs from "node:fs";
 import type { ChatMessage, ExpertConfig, MailMessage, MemoryFile } from "./types.ts";
+
+// data/shared.md: the user's own rules for every expert, read on every turn so edits
+// apply without a rebuild. Missing or empty adds nothing.
+export function readSharedRules(file: string): string {
+  try {
+    return fs.readFileSync(file, "utf-8").trim();
+  } catch {
+    return "";
+  }
+}
+
+export function formatSharedRulesSection(rules: string): string {
+  return rules ? `# Shared rules for all experts\n\nWhere your own instructions above differ, they take precedence.\n\n${rules}` : "";
+}
 
 export const DIAGRAMS_SECTION = `# Diagrams\n\nWhen a visual would clarify your answer (project timelines, decision flowcharts, sequence of steps, dependencies, simple architecture, mind maps), output a \`mermaid\` code block. The UI renders it as a diagram inline.\n\nSupported diagram kinds (use the right one for the question):\n\n- **flowchart** — branching logic, decisions, simple architecture\n  \`\`\`mermaid\n  flowchart LR\n      A[User asks] --> B{Has memory?}\n      B -->|yes| C[Read files]\n      B -->|no| D[Pure chat]\n      C --> E[Reply]\n      D --> E\n  \`\`\`\n- **gantt** — schedules, project timelines, milestones\n  \`\`\`mermaid\n  gantt\n      title Project plan\n      dateFormat YYYY-MM-DD\n      section Phase 1\n        Order kitchen :a1, 2026-05-08, 4w\n        Painting      :after a1, 2w\n      section Phase 2\n        Final cleanup :2026-06-15, 1w\n  \`\`\`\n- **sequenceDiagram** — interactions between actors / systems\n  \`\`\`mermaid\n  sequenceDiagram\n      User->>Server: send message\n      Server->>Claude: spawn -p\n      Claude-->>Server: stream tokens\n      Server-->>User: NDJSON\n  \`\`\`\n- **mindmap** — hierarchical concept breakdown\n  \`\`\`mermaid\n  mindmap\n    root((AI))\n      Models\n        Claude\n        GPT\n      Techniques\n        Prompting\n        RAG\n        Agents\n  \`\`\`\n\nRules:\n- Don't ask permission to draw — if the answer benefits from a visual, draw it.\n- Use \`flowchart LR\` (left-right) for most flowcharts; \`flowchart TD\` only when the tree is naturally vertical.\n- For dates in gantt use \`YYYY-MM-DD\`. Use today's date as the baseline if unspecified.\n- Don't replace prose entirely — pair the diagram with a 1-3 sentence summary.\n\n`;
 
-export const CALENDAR_SECTION = `# Calendar events\n\nIf the user asks for a reminder, scheduled event, follow-up, deadline, or appointment, output an iCal (\`ics\`) code block. The UI will render it with an **Add to Calendar** button that triggers macOS Calendar import.\n\nFormat:\n\n\`\`\`ics\nBEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Expert Chat//EN\nBEGIN:VEVENT\nUID:<unique-id>@expertchat\nDTSTAMP:<NOW UTC, YYYYMMDDTHHMMSSZ>\nDTSTART:<EVENT START UTC>\nDTEND:<EVENT END UTC>\nSUMMARY:<short title>\nDESCRIPTION:<longer description, escape commas with \\\\,>\nBEGIN:VALARM\nACTION:DISPLAY\nDESCRIPTION:<reminder text>\nTRIGGER:-PT15M\nEND:VALARM\nEND:VEVENT\nEND:VCALENDAR\n\`\`\`\n\nRules:\n- All times in UTC (\`YYYYMMDDTHHMMSSZ\`). User is in Europe/Bratislava (CET/CEST), so subtract 1h winter / 2h summer when converting from local time.\n- Always include UID, DTSTAMP, DTSTART, DTEND, SUMMARY.\n- Add VALARM with TRIGGER:-PT15M (15 min before) by default — user can adjust.\n- Don't ask permission to use this format — if the request is calendar-shaped, just produce it.`;
+export const CALENDAR_SECTION = `# Calendar events\n\nIf the user asks for a reminder, scheduled event, follow-up, deadline, or appointment, output an iCal (\`ics\`) code block. The UI will render it with an **Add to Calendar** button that triggers macOS Calendar import.\n\nFormat:\n\n\`\`\`ics\nBEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Expert Chat//EN\nBEGIN:VEVENT\nUID:<unique-id>@expertchat\nDTSTAMP:<NOW UTC, YYYYMMDDTHHMMSSZ>\nDTSTART:<EVENT START UTC>\nDTEND:<EVENT END UTC>\nSUMMARY:<short title>\nDESCRIPTION:<longer description, escape commas with \\\\,>\nBEGIN:VALARM\nACTION:DISPLAY\nDESCRIPTION:<reminder text>\nTRIGGER:-PT15M\nEND:VALARM\nEND:VEVENT\nEND:VCALENDAR\n\`\`\`\n\nRules:\n- If you have a tool that writes to the user's calendar, follow that tool's rules instead of producing an ics block.\n- All times in UTC (\`YYYYMMDDTHHMMSSZ\`). User is in Europe/Bratislava (CET/CEST), so subtract 1h winter / 2h summer when converting from local time.\n- Always include UID, DTSTAMP, DTSTART, DTEND, SUMMARY.\n- Add VALARM with TRIGGER:-PT15M (15 min before) by default — user can adjust.\n- Don't ask permission to use this format — if the request is calendar-shaped, just produce it.`;
 
 export function formatOtherExpertsSection(others: ExpertConfig[]): string {
   const lines = others.map((e) => `- **${e.name}** — ${e.description}`);

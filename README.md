@@ -85,6 +85,8 @@ One tool ships with the app: **`db`**. With `tools: [db]` an expert keeps struct
 
 Every expert also has a **mailbox** (the built-in `mail` tool, no setup): when you ask (or approve its draft), an expert sends a message to one or more other experts, e.g. Job Hunter tells the FIRE Advisor about a salary offer. The recipient gets it with your next message in its chat, takes it into account, and the message shows as a small card above its reply. Experts don't wake each other up: a message waits until you talk to the recipient. A badge next to an expert shows unread mail; the envelope next to Search opens all messages (who sent what to whom, who has read it), and only you can delete them.
 
+**Shared rules.** Rules you want every expert to follow (tone, language, how to write dates…) go in `data/shared.md`. The app adds them to every expert's prompt, right after its own (which wins where they differ), on every message, so an edit applies without a restart. No file, nothing added.
+
 After every change the tool rewrites `data/db.sql`, a plain-text copy of the whole database (one line per record), so it fits your data repo with readable diffs. Commit `db.sql` and ignore `db.sqlite*`: when `db.sqlite` is missing, for example after cloning `data/` on another machine, it's rebuilt from `db.sql` automatically.
 
 ## Security

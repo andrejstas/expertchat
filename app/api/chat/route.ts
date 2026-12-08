@@ -12,6 +12,7 @@ import type { ChatRequest } from "@/lib/types";
 import { NextRequest } from "next/server";
 import { snapshotMemory, diffSnapshots } from "@/lib/memoryDiff";
 import { mcpForExpert } from "@/lib/mcp";
+import { SHARED_RULES_PATH } from "@/lib/dataDir";
 import { markRead, unreadFor } from "@/lib/mailbox";
 import {
   CALENDAR_SECTION,
@@ -20,7 +21,9 @@ import {
   formatMemorySection,
   formatNewMail,
   formatOtherExpertsSection,
+  formatSharedRulesSection,
   formatTurn,
+  readSharedRules,
 } from "@/lib/sharedPrompt";
 import path from "node:path";
 
@@ -66,6 +69,8 @@ export async function POST(req: NextRequest) {
   // into the user prompt below instead.
   let systemPrompt = expert.systemPrompt;
 
+  const sharedRules = readSharedRules(SHARED_RULES_PATH);
+  if (sharedRules) systemPrompt += `\n\n${formatSharedRulesSection(sharedRules)}`;
 
   // Diagrams (Mermaid) — universal for all experts. The UI renders ` ```mermaid `
   // code blocks as actual diagrams, so use them whenever a visual would be clearer

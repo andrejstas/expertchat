@@ -3,7 +3,8 @@ import { getSettings } from "@/lib/settings";
 import { NextRequest, NextResponse } from "next/server";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { EXPERTS_DIR } from "@/lib/dataDir";
+import { EXPERTS_DIR, SHARED_RULES_PATH } from "@/lib/dataDir";
+import { readSharedRules } from "@/lib/sharedPrompt";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -26,6 +27,8 @@ export async function POST(req: NextRequest) {
     fs.readFile(path.join(EXPERTS_DIR, `${exampleId}.md`), "utf-8").catch(() => ""),
   ]);
 
+  const shared = readSharedRules(SHARED_RULES_PATH);
+
   const systemPrompt = `You write expert definitions for a personal chat app. Follow this guide exactly:
 
 <guide>
@@ -38,7 +41,7 @@ DESCRIPTION: <one sentence for the sidebar, ending with "Speaks ${language}.">
 ===PROMPT===
 <the system prompt body: the 7 sections from the guide, as markdown "## " headings, written in ${language}>
 
-Do not include frontmatter, memory writing rules, Mermaid or calendar instructions — the app injects those.`;
+Do not include frontmatter, memory writing rules, Mermaid or calendar instructions — the app injects those.${shared ? `\n\nThe app also adds these shared rules to every expert; don't repeat them in the prompt:\n\n<shared-rules>\n${shared}\n</shared-rules>` : ""}`;
 
   const prompt = `Expert name: ${name}\nLanguage: ${language}\n\nWhat the user wants from this expert:\n"""${brief}"""`;
 

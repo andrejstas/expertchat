@@ -33,6 +33,7 @@ app/
       list, file, search  # memory inventory + per-file GET/PUT (archived/* refused; readonly/* editable by the user) + full-text search
     db/
       tables, rows        # an expert's own db tables; rows: GET a page of 100, PATCH one row (user edits)
+    mail/                 # mailbox for the user: GET all messages, DELETE one; summary: unread per expert + new since last look
     settings/             # GET/PATCH global settings (expert model, chime)
     attachments/
       upload, raw         # multipart upload + path-restricted file serving
@@ -54,7 +55,8 @@ components/
   MermaidBlock.tsx        # renders ```mermaid blocks as SVG (lazy-loaded)
   ExpertAvatar.tsx        # DiceBear lorelei avatar with initials fallback
   SearchPalette.tsx       # ⌘K full-text search across all chats
-  UsageBar.tsx            # weekly Max-quota progress bar + sync UI
+  MailView.tsx            # mailbox view in the main area (envelope button in the sidebar): all messages, read state, delete
+  MailCard.tsx            # "N messages from …" card above a reply: the mail delivered with the user's message
   ModelPill.tsx           # model dropdown (preset list + custom id input)
   ChangesList.tsx         # "Memory changes" card under a reply: per-file +/− rows, click for the diff
   NewExpertDialog.tsx     # "+" next to Experts: brief → Claude draft → review → create
@@ -73,9 +75,14 @@ lib/
   memory.ts               # safety helpers for memory paths
   mcp.ts                  # built-in + data/mcp.json servers → per-expert --mcp-config (+ session key)
   db.ts                   # the app's read/edit access to data/db.sqlite for the DB panel (rewrites db.sql after an edit)
+  mailbox.ts              # the app's side of the mailbox: unread for an expert, mark read, list/delete for the user
+  sharedPrompt.ts         # what the app adds to every expert's prompt (diagrams, .ics, other experts, memory rules, time, mail); no "@/" imports
 
 mcp/db/server.ts          # built-in "db" MCP server (node:sqlite, run as .ts by Node's type stripping)
 mcp/db/dump.ts            # data/db.sql text dump: written after every write, restore when db.sqlite is missing
+mcp/db/instructions.ts    # the db tool's instructions for the model (tables, sharing)
+mcp/mail/server.ts        # built-in "mail" MCP server, every expert gets it: send_message, list_messages
+mcp/mail/instructions.ts  # the mail tool's instructions for the model
   types.ts
 
 docs/creating-experts.md  # the expert guide (also fed to the draft endpoint)
@@ -88,15 +95,16 @@ chats/<id>/               # auto-created: <chatId>.jsonl + .attachments/ per cha
 ## Important conventions
 
 - **No `@anthropic-ai/sdk` calls.** Everything goes through `claude` CLI subprocess (this is what makes it Max-billed instead of API-billed). `lib/claude-cli.ts:spawnEnv` strips `ANTHROPIC_API_KEY` before spawn so the CLI uses OAuth.
-- **MCP only from `data/mcp.json`, per expert.** `--strict-mcp-config` keeps out the user's claude.ai integrations (Gmail/Drive/Calendar). An expert's `tools: [...]` frontmatter picks servers from `data/mcp.json` (Claude Code `.mcp.json` format); the chat route passes them via `--mcp-config` and stdio servers get `EXPERT_CHAT_EXPERT_ID`. The app must stay tool-agnostic: nothing in it may know about specific servers (dashboard, browser…), and no `mcp.json` = no MCP.
+- **MCP only from `data/mcp.json`, per expert.** `--strict-mcp-config` keeps out the user's claude.ai integrations (Gmail/Drive/Calendar). An expert's `tools: [...]` frontmatter picks servers from `data/mcp.json` (Claude Code `.mcp.json` format); the chat route passes them via `--mcp-config` and stdio servers get `EXPERT_CHAT_EXPERT_ID`. The app must stay tool-agnostic: nothing in it may know about specific servers (dashboard, browser…), and no `mcp.json` = only the built-in servers (`mail` for everyone, `db` when listed).
 - **Built-in `db` tool** (`mcp/db/server.ts`, registered in `lib/mcp.ts`, not in `mcp.json`): tables owned by one expert, stored as `"<expert>__<table>"` in `data/db.sqlite` and listed in `_tables`. Ownership comes from `EXPERT_CHAT_EXPERT_ID`, never from the model. No raw SQL: names are checked against `_tables` / `PRAGMA table_info`, values are bound. STRICT tables; `id`, `created_at`, `updated_at`, `created_by` are set by the server. Sharing: `_tables.access` is `none` (default) / `read` / `insert`, set by the owner with `set_access` when the user asks; others name the table `owner.table`, see the list in the server instructions, and on an `insert` table may change or delete only rows they added (`created_by`). The table-design guide lives in the server's MCP `instructions` (they reach the model despite `--system-prompt-file`), not in expert prompts: the user approves every table structure (expert proposes, waits, creates in a later turn), also restated in the `create_table` / `add_column` descriptions. Keep it self-contained (no `@/` imports, relative imports with the `.ts` extension): Node runs it directly. After every write it rewrites `data/db.sql` (under SQLite's write lock, so concurrent experts can't leave an older dump); that text dump is what goes to the data repo, `db.sqlite*` are gitignored there, and a missing `db.sqlite` is rebuilt from it on server start.
+- **Mailbox:** the built-in `mail` tool (`mcp/mail/server.ts`), which every expert gets without listing it (`ALWAYS_ON` in `lib/mcp.ts`). Stored in `data/db.sqlite` next to the db tool's tables (`_messages`, `_message_recipients` with `read_at` per recipient), so it's in `db.sql` too; the db and mail servers start together, so restoring a missing `db.sqlite` from the dump goes through a temp file linked into place, and both retry the switch to WAL (`openDatabase` in `mcp/db/dump.ts`). `send_message` (to other experts, listed in the server instructions from `EXPERT_CHAT_EXPERTS_DIR`; only when the user asked or approved the draft) and `list_messages` (inbox, and their own sent messages with read state). Delivery is the chat route's job: unread messages go into the user prompt as "New messages from other experts"; after a clean reply they're marked read and streamed as a `mail` event, which the client saves on the reply (`mail` on the assistant line, shown by `MailCard`, included in the fallback transcript). A failed or stopped turn leaves them unread, so they come again. Experts can't delete messages; the user deletes them in the mailbox view. Delivery happens only when the user writes to the recipient, so experts can't trigger each other.
 - **The MCP key is part of the session check.** `ChatSession.tools` stores the hash of the expert's MCP config; a mismatch starts a new session. Resuming a CLI session after a tool was removed makes the model return an empty reply.
-- **Memory writing rules** live in `app/api/chat/route.ts:formatMemorySection`. They tell experts: read freely, write rarely. Don't duplicate these in expert prompts.
+- **Memory writing rules** live in `lib/sharedPrompt.ts:formatMemorySection`. They tell experts: read freely, write rarely. Don't duplicate these in expert prompts.
 - **Models are set in the UI**, not in code: the model pill in the chat header (all experts). Stored in `.settings.json` (gitignored) via `/api/settings`; defaults and the dropdown list live in `lib/models.ts`. An expert's `model:` frontmatter overrides the global choice (its pill then becomes read-only). Don't hardcode model ids in expert files.
 - **Per-chat effort** is stored in the chat's JSONL meta line and passed to `--effort`. Default is `xhigh`.
 - **Tools wired**: `WebFetch` and `WebSearch` are always on for every expert. `Read` / `Edit` / `Write` are enabled when the expert has memory **or** when the user has attached files in this chat. MCP tools come from the expert's `tools:` (see above).
 - **Attachments use Path A (Read-tool transport).** Files saved under `chats/<expert>/<chatId>.attachments/`. The chat route extends `--add-dir` to include that directory and appends `[attached image: /path]` hints to the prompt; the model uses the `Read` tool to load them. We do *not* use `--input-format stream-json` to pass content blocks. HEIC/HEIF (Mac/iPhone photos) is converted to JPEG on upload (`heic-convert`, kept out of the bundle via `serverExternalPackages`), because neither the Read tool nor Chrome can show HEIC.
-- **Mermaid + iCal are universal.** The chat route injects ```mermaid``` and ```ics``` instructions into every system prompt. Don't put them in individual expert prompts.
+- **Mermaid + iCal are universal.** The chat route injects ```mermaid``` and ```ics``` instructions (`lib/sharedPrompt.ts`) into every system prompt. Don't put them in individual expert prompts.
 - **Message queue (client-only, max 3).** Sending while a reply streams puts the message in `queue` in `ChatPanel`; an effect sends the next one when `busy` turns false, so it always runs with fresh `messages`. Stop and switching chat/expert put queued text and files back into the input. Not persisted.
 - **Stop button = `AbortController`.** Client `fetch` aborts → `req.signal` propagates to `streamClaudeChat` → server `SIGTERM`s the spawned `claude` proc. Partial output is preserved.
 - **Chats resume a CLI session.** After a clean turn the chat route saves `chats/<expert>/<chatId>.session.json` (session id + message count + fingerprint of the messages). The next turn `--resume`s it and sends only the new message, so history comes from prompt cache. If the messages no longer match (edit, abort, error) or the session is gone, it falls back to the full-transcript prompt and starts a new session.
@@ -113,7 +121,7 @@ chats/<id>/               # auto-created: <chatId>.jsonl + .attachments/ per cha
 - `npm run prod` — the everyday way to run it: production server on port 3000, built into `.next-prod` only when there is no build yet. Code edits show up after `npm run rebuild` (the Rebuild button in the Dev dashboard) and a restart (experts/memory are read at runtime, no rebuild needed).
 - `npm run dev` — dev server on port 3000 (hot reload, much slower). Both use port 3000; `npm run prod` stops a running dev server first.
 - `npx tsc --noEmit` — type check (no build artifacts).
-- `npm test` — all tests, via Node's built-in runner (`node --test` finds `*.test.mjs` / `*.test.ts` anywhere outside `node_modules`). Today: `mcp/db/*.test.mjs`, the db server's rules (ownership, sharing, no raw SQL, typing, paging, dump and restore) against a throwaway DB; run them after any change to `mcp/db/`. New tests: name them `*.test.mjs` or `*.test.ts` and use `node:test`.
+- `npm test` — all tests, via Node's built-in runner (`node --test` finds `*.test.mjs` / `*.test.ts` anywhere outside `node_modules`). Today: `mcp/db/*.test.mjs` (the db server's rules: ownership, sharing, no raw SQL, typing, paging, dump and restore) and `mcp/mail/server.test.mjs` (who sees which message, read state, restore with both servers starting at once), against throwaway files; run them after any change to `mcp/`. New tests: name them `*.test.mjs` or `*.test.ts` and use `node:test`.
 
 ## Don't
 

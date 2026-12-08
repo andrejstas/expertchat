@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { expertColorClasses } from "@/lib/expertColor";
 import { ExpertAvatar } from "./ExpertAvatar";
 import type { ChatMeta } from "./ChatPanel";
+import { MailIcon } from "./MailCard";
 
 interface VMStats {
   cpuLoadPct: number;
@@ -36,6 +37,10 @@ export default function ExpertSidebar({
   onDeleteChat,
   onRenameChat,
   onSearch,
+  mailOpen,
+  mailNew,
+  mailUnread,
+  onToggleMail,
 }: {
   experts: Expert[];
   expertsLoading?: boolean;
@@ -51,6 +56,10 @@ export default function ExpertSidebar({
   onDeleteChat: (chatId: string) => void;
   onRenameChat: (chatId: string, title: string) => void;
   onSearch?: () => void;
+  mailOpen: boolean;
+  mailNew: number;
+  mailUnread: Record<string, number>;
+  onToggleMail: () => void;
 }) {
   return (
     <aside className="w-80 shrink-0 border-r border-blend panel-surface flex flex-col">
@@ -70,10 +79,11 @@ export default function ExpertSidebar({
         </div>
       </div>
 
+      <div className="mx-3 mt-3 flex items-stretch gap-2">
       {onSearch && (
         <button
           onClick={onSearch}
-          className="mx-3 mt-3 flex items-center gap-2.5 px-3 py-2 rounded-lg bg-ink-900 hover:bg-ink-850 text-ink-400 hover:text-ink-200 border border-ink-800 hover:border-ink-700 transition-colors text-left"
+          className="flex-1 min-w-0 flex items-center gap-2.5 px-3 py-2 rounded-lg bg-ink-900 hover:bg-ink-850 text-ink-400 hover:text-ink-200 border border-ink-800 hover:border-ink-700 transition-colors text-left"
           title="Search chats"
         >
           <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -84,6 +94,25 @@ export default function ExpertSidebar({
           <kbd className="text-[10px] font-mono bg-ink-850 border border-ink-800 rounded px-1.5 py-0.5">⌘K</kbd>
         </button>
       )}
+        <button
+          onClick={onToggleMail}
+          aria-pressed={mailOpen}
+          className={`relative shrink-0 w-10 flex items-center justify-center rounded-lg border transition-colors ${
+            mailOpen
+              ? "bg-accent-500/20 text-accent-200 border-accent-500/40"
+              : "bg-ink-900 hover:bg-ink-850 text-ink-400 hover:text-ink-200 border-ink-800 hover:border-ink-700"
+          }`}
+          title={mailNew > 0 ? `Mailbox · ${mailNew} new since you last looked` : "Mailbox: messages between experts"}
+          aria-label="Mailbox"
+        >
+          <MailIcon size={15} />
+          {mailNew > 0 && !mailOpen && (
+            <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-accent-500 text-white text-[10px] font-semibold leading-[18px] text-center shadow-elev-1">
+              {mailNew > 99 ? "99+" : mailNew}
+            </span>
+          )}
+        </button>
+      </div>
 
       <label
         className="mx-3 mt-3 flex items-center gap-2.5 px-3 py-1.5 rounded-lg hover:bg-ink-900 transition-colors cursor-pointer select-none"
@@ -128,6 +157,7 @@ export default function ExpertSidebar({
                 expert={e}
                 isSelected={isSelected}
                 onSelect={() => onSelect(e.id)}
+                unread={mailUnread[e.id] ?? 0}
                 chats={isSelected ? chats : []}
                 currentChatId={currentChatId}
                 onSelectChat={onSelectChat}
@@ -157,10 +187,12 @@ function ExpertRow({
   onNewChat,
   onDeleteChat,
   onRenameChat,
+  unread,
 }: {
   expert: Expert;
   isSelected: boolean;
   onSelect: () => void;
+  unread: number;
   chats: ChatMeta[];
   currentChatId: string | null;
   onSelectChat: (chatId: string) => void;
@@ -189,8 +221,19 @@ function ExpertRow({
             textSizeClass="text-[12px]"
           />
           <div className="min-w-0 flex-1">
-            <div className={`font-medium text-[14.5px] leading-snug ${isSelected ? "text-ink-100" : "text-ink-200 group-hover:text-ink-100"} transition-colors`}>
-              {expert.name}
+            <div className="flex items-center gap-2">
+              <div className={`min-w-0 truncate font-medium text-[14.5px] leading-snug ${isSelected ? "text-ink-100" : "text-ink-200 group-hover:text-ink-100"} transition-colors`}>
+                {expert.name}
+              </div>
+              {unread > 0 && (
+                <span
+                  className="ml-auto shrink-0 inline-flex items-center gap-1 h-[18px] px-1.5 rounded-full bg-accent-500/20 text-accent-200 ring-1 ring-accent-500/40 text-[10.5px] font-semibold"
+                  title={`${unread} unread ${unread === 1 ? "message" : "messages"}: delivered with your next message`}
+                >
+                  <MailIcon size={10} />
+                  {unread}
+                </span>
+              )}
             </div>
             <div className="text-[12.5px] text-ink-400 mt-0.5 line-clamp-2 leading-snug">
               {expert.description}

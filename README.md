@@ -83,6 +83,8 @@ Changes apply from the next message, no restart. Local (stdio) servers get the c
 
 One tool ships with the app: **`db`**. With `tools: [db]` an expert keeps structured records (tasks, contacts, measurements…) in its own tables in `data/db.sqlite`. It designs the tables itself, but always shows you the structure first (columns, types, allowed values) and creates or changes a table only after you approve it. Tables are private to that expert until you ask it to share one: other experts can then read it, or read it and add records (e.g. every expert can add tasks to the organizer's `tasks`, but change only the ones it added). Experts reach tables only through the tool, never with raw SQL. You can see an expert's own tables under **DB** in the right panel (100 records per page) and edit a record by clicking it.
 
+Every expert also has a **mailbox** (the built-in `mail` tool, no setup): when you ask (or approve its draft), an expert sends a message to one or more other experts, e.g. Job Hunter tells the FIRE Advisor about a salary offer. The recipient gets it with your next message in its chat, takes it into account, and the message shows as a small card above its reply. Experts don't wake each other up: a message waits until you talk to the recipient. A badge next to an expert shows unread mail; the envelope next to Search opens all messages (who sent what to whom, who has read it), and only you can delete them.
+
 After every change the tool rewrites `data/db.sql`, a plain-text copy of the whole database (one line per record), so it fits your data repo with readable diffs. Commit `db.sql` and ignore `db.sqlite*`: when `db.sqlite` is missing, for example after cloning `data/` on another machine, it's rebuilt from `db.sql` automatically.
 
 ## Security

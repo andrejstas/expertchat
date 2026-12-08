@@ -6,11 +6,12 @@
 // No raw SQL: table and column names are checked against the registry and
 // PRAGMA table_info, values are always bound parameters.
 import fs from "node:fs";
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import type { SQLInputValue } from "node:sqlite";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { restoreFromDump, writeDump } from "./dump.ts";
+import { openDatabase, restoreFromDump, writeDump } from "./dump.ts";
+import { DB_INSTRUCTIONS as INSTRUCTIONS } from "./instructions.ts";
 
 const EXPERT = process.env.EXPERT_CHAT_EXPERT_ID ?? "";
 const DB_PATH = process.env.EXPERT_CHAT_DB_PATH ?? "";
@@ -28,8 +29,7 @@ if (!EXPERT_ID.test(EXPERT) || !DB_PATH) {
 if (DUMP_PATH && !fs.existsSync(DB_PATH) && fs.existsSync(DUMP_PATH)) {
   restoreFromDump(DB_PATH, DUMP_PATH);
 }
-const db = new DatabaseSync(DB_PATH);
-db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
+const db = openDatabase(DB_PATH);
 db.exec(`CREATE TABLE IF NOT EXISTS _tables (
   owner TEXT NOT NULL,
   name TEXT NOT NULL,
@@ -196,28 +196,6 @@ function tool<A>(fn: (args: A) => unknown, { writes = false } = {}) {
   };
 }
 
-const INSTRUCTIONS = `Tables for structured records you keep for the user. Your tables are private unless you share them. Tables other experts share with you are listed at the end and named owner.table (e.g. organizer.tasks).
-
-Table or memory file?
-- Table: many records with the same fields, changed one at a time, that need filtering, sorting or counting (tasks, job applications, measurements, expenses, contacts).
-- Memory markdown: facts and narrative read as a whole (profile, situation, decisions and their reasons, journal). Strategy and context stay in markdown, which can point to a table ("applications are in the applications table").
-
-Another expert's shared table:
-- When a record fits it (e.g. a task for the user and a shared tasks table allows insert), add it there instead of keeping your own copy. Use the values its description allows, and tell the user what you added and where.
-- You can change or delete only the rows you added; the owner manages the rest.
-
-The user approves every table structure. Before create_table or add_column:
-1. Call list_tables. Extend an existing table rather than creating a near-duplicate.
-2. Propose the structure in your reply: table name, one-sentence description, and every column with its type, whether it is required, and its allowed values when they are fixed. Then stop and wait for the user.
-3. Create or change the table only after the user explicitly approves that structure, with the changes they ask for. Never propose and create in the same turn, even if your role says you keep such a table.
-Share a table (set_access) only when the user asked for that access or approved your proposal of it.
-
-Designing a table:
-- Few columns. More can be added later with add_column (approved the same way).
-- Names: lowercase letters, digits and _, plural nouns for tables (tasks, applications).
-- Dates as text YYYY-MM-DD (with time: ISO 8601), yes/no as integer 0/1, money as real with the currency in the column name or description.
-- Columns with a fixed set of values (status, priority): put the allowed values in the table description, e.g. "status: todo | doing | done".
-- id, created_at, updated_at and created_by are added automatically.`;
 
 function instructions(): string {
   const shared = sharedTables().map(

@@ -1,12 +1,13 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
-import { DATA_DIR, DB_DUMP_PATH, DB_PATH } from "./dataDir";
+import { DATA_DIR, DB_DUMP_PATH, DB_PATH, EXPERTS_DIR } from "./dataDir";
 
 // Same format as Claude Code's .mcp.json: { "mcpServers": { "<name>": { ... } } }.
 export const MCP_CONFIG_FILE = path.join(DATA_DIR, "mcp.json");
 
-// Servers that ship with the app; an expert still has to list them in `tools:`.
+// Servers that ship with the app. An expert lists them in `tools:`, except those in
+// ALWAYS_ON, which every expert gets.
 const BUILTIN_SERVERS: Record<string, () => ServerConfig> = {
   db: () => ({
     command: process.execPath,
@@ -17,7 +18,18 @@ const BUILTIN_SERVERS: Record<string, () => ServerConfig> = {
       EXPERT_CHAT_DB_DUMP_PATH: DB_DUMP_PATH,
     },
   }),
+  mail: () => ({
+    command: process.execPath,
+    args: ["--no-warnings", path.join(process.cwd(), "mcp", "mail", "server.ts")],
+    env: {
+      EXPERT_CHAT_DB_PATH: DB_PATH,
+      EXPERT_CHAT_DB_DUMP_PATH: DB_DUMP_PATH,
+      EXPERT_CHAT_EXPERTS_DIR: EXPERTS_DIR,
+    },
+  }),
 };
+
+const ALWAYS_ON = ["mail"];
 
 type ServerConfig = Record<string, unknown> & { type?: string; env?: Record<string, string> };
 
@@ -55,8 +67,8 @@ async function loadRegistry(): Promise<Record<string, ServerConfig>> {
   return servers as Record<string, ServerConfig>;
 }
 
-export async function mcpForExpert(expertId: string, names: string[]): Promise<ExpertMcp> {
-  if (names.length === 0) return { config: null, key: "", missing: [] };
+export async function mcpForExpert(expertId: string, toolNames: string[]): Promise<ExpertMcp> {
+  const names = [...new Set([...ALWAYS_ON, ...toolNames])];
   const registry = await loadRegistry();
   const servers: Record<string, ServerConfig> = {};
   const missing: string[] = [];

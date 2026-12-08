@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
-import type { FileChange } from "./types";
+import type { FileChange, MailMessage } from "./types";
 
 const CHATS_ROOT = "chats";
 
@@ -20,6 +20,7 @@ export interface ChatMessage {
   timestamp: string;
   attachments?: AttachmentRef[];
   changes?: FileChange[];
+  mail?: MailMessage[];
 }
 
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
@@ -169,7 +170,7 @@ export async function setChatEffort(expertId: string, id: string, effort: Effort
 export async function appendMessage(
   expertId: string,
   id: string,
-  msg: { role: "user" | "assistant"; content: string; attachments?: AttachmentRef[]; changes?: FileChange[] },
+  msg: { role: "user" | "assistant"; content: string; attachments?: AttachmentRef[]; changes?: FileChange[]; mail?: MailMessage[] },
 ): Promise<void> {
   const dir = await chatsDir(expertId);
   const file = chatFile(dir, id);
@@ -191,6 +192,9 @@ export async function appendMessage(
   }
   if (msg.changes && msg.changes.length > 0) {
     lineObj.changes = msg.changes;
+  }
+  if (msg.mail && msg.mail.length > 0) {
+    lineObj.mail = msg.mail;
   }
   const line = JSON.stringify(lineObj);
 

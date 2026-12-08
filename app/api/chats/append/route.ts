@@ -12,6 +12,7 @@ export async function POST(req: NextRequest) {
     content: string;
     attachments?: any[];
     changes?: any[];
+    mail?: any[];
   };
   if (!body.role || typeof body.content !== "string") {
     return NextResponse.json({ error: "role and content required" }, { status: 400 });
@@ -21,6 +22,7 @@ export async function POST(req: NextRequest) {
     content: body.content,
     attachments: Array.isArray(body.attachments) ? body.attachments : undefined,
     changes: body.role === "assistant" && Array.isArray(body.changes) ? body.changes : undefined,
+    mail: body.role === "assistant" && Array.isArray(body.mail) ? body.mail : undefined,
   });
   return NextResponse.json({ ok: true });
 }

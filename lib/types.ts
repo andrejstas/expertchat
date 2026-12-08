@@ -26,6 +26,23 @@ export interface ChatMessage {
   content: string;
   timestamp?: string;
   attachments?: AttachmentRefLite[];
+  /** On an assistant reply: mailbox messages delivered with the user message before it. */
+  mail?: MailMessage[];
+}
+
+export interface MailExpert {
+  id: string;
+  name: string;
+}
+
+// A message between experts (mailbox), as delivered to one expert or shown to the user.
+export interface MailMessage {
+  id: number;
+  from: MailExpert;
+  to: (MailExpert & { readAt?: string | null })[];
+  subject: string;
+  body: string;
+  sentAt: string;
 }
 
 export interface ChatRequest {

@@ -46,11 +46,37 @@ export function writeDump(db: DatabaseSync, dumpPath: string): void {
   }
 }
 
-export function restoreFromDump(dbPath: string, dumpPath: string): void {
+// Switching to WAL needs an exclusive lock, and SQLite doesn't wait for that one
+// (busy_timeout doesn't apply), so a server starting together with another retries.
+export function openDatabase(dbPath: string): DatabaseSync {
   const db = new DatabaseSync(dbPath);
+  db.exec("PRAGMA busy_timeout = 5000");
+  for (let attempt = 1; ; attempt++) {
+    try {
+      db.exec("PRAGMA journal_mode = WAL");
+      return db;
+    } catch (e) {
+      if (attempt >= 100 || !/locked|busy/i.test((e as Error).message)) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10 + Math.random() * 40);
+    }
+  }
+}
+
+// Several processes may find db.sqlite missing at once (the db and mail servers start
+// together), so each builds its own copy and only the first one is linked into place.
+export function restoreFromDump(dbPath: string, dumpPath: string): void {
+  const tmp = `${dbPath}.restore-${process.pid}`;
+  const db = new DatabaseSync(tmp);
   try {
     db.exec(fs.readFileSync(dumpPath, "utf-8"));
   } finally {
     db.close();
+  }
+  try {
+    fs.linkSync(tmp, dbPath);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+  } finally {
+    fs.rmSync(tmp, { force: true });
   }
 }

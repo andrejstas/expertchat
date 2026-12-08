@@ -11,8 +11,9 @@ import LiveStatus, { type LiveState } from "./LiveStatus";
 import IcsBlock from "./IcsBlock";
 import MermaidBlock from "./MermaidBlock";
 import ChangesList from "./ChangesList";
+import MailCard from "./MailCard";
 import ImageLightbox from "./ImageLightbox";
-import type { FileChange } from "@/lib/types";
+import type { FileChange, MailMessage } from "@/lib/types";
 
 export interface ToolEvent {
   name: string;
@@ -38,6 +39,7 @@ function MessageBase({
   live,
   attachments,
   changes,
+  mail,
   editable = false,
   isEditing = false,
   editDraft = "",
@@ -56,6 +58,7 @@ function MessageBase({
   live?: LiveState;
   attachments?: AttachmentRefMin[];
   changes?: FileChange[];
+  mail?: MailMessage[];
   editable?: boolean;
   isEditing?: boolean;
   editDraft?: string;
@@ -115,6 +118,7 @@ function MessageBase({
         {!isUser && !live && activity && (activity.thinking.length > 0 || activity.tools.length > 0) && (
           <MessageActivity activity={activity} colors={colors} />
         )}
+        {!isUser && mail && mail.length > 0 && <MailCard mail={mail} />}
 
         {isUser && isEditing ? (
           <div className="rounded-2xl bg-ink-925 border border-accent-500/60 ring-2 ring-accent-500/15 px-4 py-3 shadow-elev-3">
@@ -333,7 +337,8 @@ const Message = memo(MessageBase, (prev, next) => {
     prev.live === next.live &&
     prev.toolEvents === next.toolEvents &&
     prev.attachments === next.attachments &&
-    prev.changes === next.changes
+    prev.changes === next.changes &&
+    prev.mail === next.mail
   );
 });
 

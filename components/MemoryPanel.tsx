@@ -230,20 +230,35 @@ export default function MemoryPanel({
         <div className={`absolute w-1 h-12 rounded-full transition ${isResizing ? "bg-accent-400" : "bg-transparent group-hover:bg-ink-600"}`} />
       </div>
       <div className="px-4 h-14 border-b border-blend flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex items-center gap-0.5 -ml-1.5 text-[13px] font-semibold tracking-tight">
+        <div className="min-w-0 flex items-center gap-2.5">
+          <div className="shrink-0 inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-ink-900 border border-ink-800 text-[12px] font-semibold">
             {(["memory", "db"] as const).map((m) => (
               <button
                 key={m}
                 onClick={() => setMode(m)}
                 aria-pressed={mode === m}
-                className={`px-1.5 py-0.5 rounded-md transition ${mode === m ? "text-ink-100 bg-ink-850" : "text-ink-500 hover:text-ink-300"}`}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md transition ${
+                  mode === m
+                    ? "bg-accent-500/20 text-accent-200 ring-1 ring-accent-500/40 shadow-sm"
+                    : "text-ink-400 hover:text-ink-100 hover:bg-ink-850"
+                }`}
               >
+                {m === "memory" ? (
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M4 2h5l3 3v9H4z" />
+                    <path d="M9 2v3h3M6 8h4M6 11h4" />
+                  </svg>
+                ) : (
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="2" y="3" width="12" height="10" rx="1.5" />
+                    <path d="M2 6.5h12M2 10h12M6.5 6.5V13" />
+                  </svg>
+                )}
                 {m === "memory" ? "Memory" : "DB"}
               </button>
             ))}
           </div>
-          <div className="text-[10.5px] text-ink-500 truncate">{expertName}</div>
+          <div className="text-[11px] text-ink-500 truncate">{expertName}</div>
         </div>
         <button
           onClick={onClose}

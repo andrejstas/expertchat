@@ -22,6 +22,7 @@ import {
 } from "../../lib/sharedPrompt.ts";
 import { DB_INSTRUCTIONS } from "../db/instructions.ts";
 import { MAIL_INSTRUCTIONS } from "../mail/instructions.ts";
+import { TASKS_INSTRUCTIONS } from "../tasks/instructions.ts";
 import type { ExpertConfig, MailMessage } from "../../lib/types.ts";
 
 const SELF = process.env.EXPERT_CHAT_EXPERT_ID ?? "";
@@ -169,7 +170,7 @@ ${formatNewMail([sample])}
 
 - Every expert: WebFetch, WebSearch.
 - Read, Edit, Write (only in its own memory folder): when it has memory files, or the user attached files.
-- mail (built in): every expert, without listing it in \`tools:\`.
+- mail and tasks (built in): every expert, without listing them in \`tools:\`.
 - MCP tools from the expert's \`tools:\` frontmatter. Each tool server sends its own instructions to the model as well.
 - Built in: db (own tables, sharing) and experts (this tool). Registered in data/mcp.json: ${registeredTools().join(", ") || "none"}; their instructions come from those servers and aren't shown here.
 
@@ -177,12 +178,16 @@ ${formatNewMail([sample])}
 
 ${MAIL_INSTRUCTIONS}
 
-### 3b. The db tool's instructions (experts with \`tools: [db]\`; the real ones end with the tables shared with that expert)
+### 3b. The tasks tool's instructions (every expert)
+
+${TASKS_INSTRUCTIONS}
+
+### 3c. The db tool's instructions (experts with \`tools: [db]\`; the real ones end with the tables shared with that expert)
 
 ${DB_INSTRUCTIONS}`;
 }
 
-const INSTRUCTIONS = `How the experts in this app are set up, for auditing them: list_experts, read_expert (the whole file), read_shared_rules (what the app adds to every expert's prompt, including the user's data/shared.md, plus the mail and db tools' instructions), read_guide (the guide for writing experts), list_memory / read_memory (an expert's memory, read only).
+const INSTRUCTIONS = `How the experts in this app are set up, for auditing them: list_experts, read_expert (the whole file), read_shared_rules (what the app adds to every expert's prompt, including the user's data/shared.md, plus the mail, tasks and db tools' instructions), read_guide (the guide for writing experts), list_memory / read_memory (an expert's memory, read only).
 
 edit_expert changes another expert's prompt text (exact text replacements) or its description; edit_shared changes data/shared.md, the user's rules added to every expert's prompt (a rule several experts repeat belongs there, and then out of their prompts). Only after the user approved that exact change: show what changes, the old text and the new text in your reply, then wait. Never in the same turn as the proposal unless the user asked you to make it as it is. Keep data/shared.md short: every expert reads it on every message. You can't change your own file, the frontmatter besides description (tools, model, memory location), the app's own sections or the guide: propose those to the user.`;
 
@@ -217,7 +222,7 @@ server.registerTool(
 
 server.registerTool(
   "read_shared_rules",
-  { description: "What the app adds around every expert's own prompt (the user's shared rules from data/shared.md, diagrams, .ics events, the other experts, memory rules, current time, new mail, tools) and the mail and db tools' instructions.", inputSchema: {} },
+  { description: "What the app adds around every expert's own prompt (the user's shared rules from data/shared.md, diagrams, .ics events, the other experts, memory rules, current time, new mail, tools) and the mail, tasks and db tools' instructions.", inputSchema: {} },
   tool(() => sharedRules()),
 );
 

@@ -12,8 +12,9 @@ import IcsBlock from "./IcsBlock";
 import MermaidBlock from "./MermaidBlock";
 import ChangesList from "./ChangesList";
 import MailCard from "./MailCard";
+import TasksCard from "./TasksCard";
 import ImageLightbox from "./ImageLightbox";
-import type { FileChange, MailMessage } from "@/lib/types";
+import type { FileChange, MailMessage, TaskChange } from "@/lib/types";
 
 export interface ToolEvent {
   name: string;
@@ -40,6 +41,7 @@ function MessageBase({
   attachments,
   changes,
   mail,
+  tasks,
   editable = false,
   isEditing = false,
   editDraft = "",
@@ -59,6 +61,7 @@ function MessageBase({
   attachments?: AttachmentRefMin[];
   changes?: FileChange[];
   mail?: MailMessage[];
+  tasks?: TaskChange[];
   editable?: boolean;
   isEditing?: boolean;
   editDraft?: string;
@@ -220,6 +223,7 @@ function MessageBase({
             )}
           </div>
         )}
+        {!isUser && tasks && tasks.length > 0 && <TasksCard changes={tasks} />}
         {!isUser && changes && changes.length > 0 && <ChangesList changes={changes} />}
       </div>
     </div>
@@ -338,7 +342,8 @@ const Message = memo(MessageBase, (prev, next) => {
     prev.toolEvents === next.toolEvents &&
     prev.attachments === next.attachments &&
     prev.changes === next.changes &&
-    prev.mail === next.mail
+    prev.mail === next.mail &&
+    prev.tasks === next.tasks
   );
 });
 

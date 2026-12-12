@@ -1,3 +1,5 @@
+import type { EditableField, TaskRow } from "../mcp/tasks/schema.ts";
+
 export interface ExpertConfig {
   id: string;
   name: string;
@@ -10,6 +12,19 @@ export interface ExpertConfig {
   toolServers: string[];
   memoryDir: string | null;
   systemPrompt: string;
+}
+
+/** A task from the built-in task list, with the name of whoever added it ("You" for the user). */
+export interface Task extends TaskRow {
+  created_by_name: string;
+}
+
+/** A task an expert added or changed during one reply (shown under the reply). */
+export interface TaskChange {
+  action: "added" | "updated";
+  task: Partial<TaskRow> & { id: number; title: string };
+  /** For "updated": per changed field, [before, after]. */
+  changed?: Partial<Record<EditableField, [unknown, unknown]>>;
 }
 
 export interface AttachmentRefLite {
@@ -28,6 +43,8 @@ export interface ChatMessage {
   attachments?: AttachmentRefLite[];
   /** On an assistant reply: mailbox messages delivered with the user message before it. */
   mail?: MailMessage[];
+  /** On an assistant reply: tasks the expert added or changed. */
+  tasks?: TaskChange[];
 }
 
 export interface MailExpert {

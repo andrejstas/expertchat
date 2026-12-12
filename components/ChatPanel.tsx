@@ -12,8 +12,9 @@ import { expertColorClasses } from "@/lib/expertColor";
 import { ExpertAvatar } from "./ExpertAvatar";
 import ModelPill from "./ModelPill";
 import NewExpertDialog from "./NewExpertDialog";
-import type { FileChange, MailMessage } from "@/lib/types";
+import type { FileChange, MailMessage, TaskChange } from "@/lib/types";
 import MailView from "./MailView";
+import TasksView, { localDate } from "./TasksView";
 
 interface Expert {
   id: string;
@@ -44,6 +45,7 @@ interface Msg {
   live?: LiveState;
   changes?: FileChange[];
   mail?: MailMessage[];
+  tasks?: TaskChange[];
 }
 
 function makeInitialLive(): LiveState {
@@ -429,6 +431,9 @@ export default function ChatPanel({
   const [dragOver, setDragOver] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [mailOpen, setMailOpen] = useState(false);
+  const [tasksOpen, setTasksOpen] = useState(false);
+  const [tasksTick, setTasksTick] = useState(0);
+  const [tasksDue, setTasksDue] = useState(0);
   const [mailTick, setMailTick] = useState(0);
   const [mailSummary, setMailSummary] = useState<{ unread: Record<string, number>; newCount: number }>({ unread: {}, newCount: 0 });
 
@@ -459,7 +464,33 @@ export default function ChatPanel({
   function setMailboxOpen(open: boolean) {
     localStorage.setItem(MAIL_SEEN_KEY, new Date().toISOString());
     setMailOpen(open);
+    if (open) setTasksOpen(false);
     setMailTick((k) => k + 1);
+  }
+
+  // Open tasks due today or earlier (badge on the Tasks button).
+  useEffect(() => {
+    let cancelled = false;
+    const load = () => {
+      fetch(`/api/tasks/summary?today=${localDate(new Date())}`)
+        .then((r) => r.json())
+        .then((s: { due?: number }) => { if (!cancelled && typeof s.due === "number") setTasksDue(s.due); })
+        .catch(() => {});
+    };
+    load();
+    const id = setInterval(load, 10_000);
+    return () => { cancelled = true; clearInterval(id); };
+  }, [tasksTick]);
+
+  function setTaskListOpen(open: boolean) {
+    if (open && mailOpen) setMailboxOpen(false);
+    setTasksOpen(open);
+    setTasksTick((k) => k + 1);
+  }
+
+  function closeSideViews() {
+    if (mailOpen) setMailboxOpen(false);
+    if (tasksOpen) setTaskListOpen(false);
   }
 
   useEffect(() => {
@@ -605,6 +636,7 @@ export default function ChatPanel({
         timestamp: typeof m.timestamp === "string" ? m.timestamp : undefined,
         changes: Array.isArray(m.changes) ? m.changes : undefined,
         mail: Array.isArray(m.mail) ? m.mail : undefined,
+        tasks: Array.isArray(m.tasks) ? m.tasks : undefined,
       }));
       messageCacheRef.current.set(chatId, loaded);
       setMessages(loaded);
@@ -671,7 +703,7 @@ export default function ChatPanel({
   async function persistMessage(
     expertId: string,
     chatId: string,
-    msg: { role: "user" | "assistant"; content: string; attachments?: AttachmentRef[]; changes?: FileChange[]; mail?: MailMessage[] },
+    msg: { role: "user" | "assistant"; content: string; attachments?: AttachmentRef[]; changes?: FileChange[]; mail?: MailMessage[]; tasks?: TaskChange[] },
   ) {
     try {
       await fetch(
@@ -917,6 +949,7 @@ export default function ChatPanel({
       const activity: Activity = { thinking: "", tools: [] };
       let changes: FileChange[] | undefined;
       let mail: MailMessage[] | undefined;
+      let tasks: TaskChange[] | undefined;
 
       while (true) {
         const { value, done } = await reader.read();
@@ -952,6 +985,8 @@ export default function ChatPanel({
             changes = Array.isArray(evt.changes) ? evt.changes : undefined;
           } else if (evt.type === "mail") {
             mail = Array.isArray(evt.messages) ? evt.messages : undefined;
+          } else if (evt.type === "tasks") {
+            tasks = Array.isArray(evt.changes) ? evt.changes : undefined;
           } else if (evt.type === "error") {
             acc += `\n\n[error: ${evt.message}]`;
           }
@@ -962,6 +997,7 @@ export default function ChatPanel({
             live,
             changes,
             mail,
+            tasks,
           };
           streamBatch.schedule(() => setMessages((m) => {
             const copy = [...m];
@@ -981,11 +1017,12 @@ export default function ChatPanel({
       });
 
       // Persist assistant message (text only — activity is live-only, not persisted).
-      if (acc || changes) await persistMessage(expertId, chatId, { role: "assistant", content: acc, changes, mail });
+      if (acc || changes || tasks) await persistMessage(expertId, chatId, { role: "assistant", content: acc, changes, mail, tasks });
       if (acc && chimeOn && expertById(expertId)?.chime) playChime();
       // Refresh chat list (for updated title / timestamp).
       setChatsRefresh((k) => k + 1);
       setMailTick((k) => k + 1);
+      if (tasks) setTasksTick((k) => k + 1);
     } catch (err) {
       streamBatch.flush();
       const e = err as Error;
@@ -999,12 +1036,12 @@ export default function ChatPanel({
           const copy = [...m];
           if (copy.length && copy[copy.length - 1].role === "assistant") {
             const c = copy[copy.length - 1].content;
-            if (c || copy[copy.length - 1].changes) {
+            if (c || copy[copy.length - 1].changes || copy[copy.length - 1].tasks) {
               copy[copy.length - 1] = { ...copy[copy.length - 1], content: c + " ⏹", live: undefined };
               const eId = copy[copy.length - 1].expertId;
               const cId = currentChatId;
               if (eId && cId) {
-                void persistMessage(eId, cId, { role: "assistant", content: c + " ⏹", changes: copy[copy.length - 1].changes });
+                void persistMessage(eId, cId, { role: "assistant", content: c + " ⏹", changes: copy[copy.length - 1].changes, tasks: copy[copy.length - 1].tasks });
               }
             } else {
               // Nothing streamed → drop the empty placeholder.
@@ -1157,6 +1194,7 @@ export default function ChatPanel({
       const activity: Activity = { thinking: "", tools: [] };
       let changes: FileChange[] | undefined;
       let mail: MailMessage[] | undefined;
+      let tasks: TaskChange[] | undefined;
 
       while (true) {
         const { value, done } = await reader.read();
@@ -1183,6 +1221,7 @@ export default function ChatPanel({
           }
           else if (evt.type === "changes") changes = Array.isArray(evt.changes) ? evt.changes : undefined;
           else if (evt.type === "mail") mail = Array.isArray(evt.messages) ? evt.messages : undefined;
+          else if (evt.type === "tasks") tasks = Array.isArray(evt.changes) ? evt.changes : undefined;
           else if (evt.type === "error") acc += `\n\n[error: ${evt.message}]`;
           live = applyEventToLive(live, evt);
           const snapshot = {
@@ -1191,6 +1230,7 @@ export default function ChatPanel({
             live,
             changes,
             mail,
+            tasks,
           };
           streamBatch.schedule(() => setMessages((m) => {
             const copy = [...m];
@@ -1209,10 +1249,11 @@ export default function ChatPanel({
         return copy;
       });
 
-      if (acc || changes) await persistMessage(expertId, currentChatId, { role: "assistant", content: acc, changes, mail });
+      if (acc || changes || tasks) await persistMessage(expertId, currentChatId, { role: "assistant", content: acc, changes, mail, tasks });
       if (acc && chimeOn && expertById(expertId)?.chime) playChime();
       setChatsRefresh((k) => k + 1);
       setMailTick((k) => k + 1);
+      if (tasks) setTasksTick((k) => k + 1);
     } catch (err) {
       streamBatch.flush();
       const e = err as Error;
@@ -1222,11 +1263,11 @@ export default function ChatPanel({
           const copy = [...m];
           if (copy.length && copy[copy.length - 1].role === "assistant") {
             const c = copy[copy.length - 1].content;
-            if (c || copy[copy.length - 1].changes) {
+            if (c || copy[copy.length - 1].changes || copy[copy.length - 1].tasks) {
               copy[copy.length - 1] = { ...copy[copy.length - 1], content: c + " ⏹", live: undefined };
               const eId = copy[copy.length - 1].expertId;
               if (eId && currentChatId) {
-                void persistMessage(eId, currentChatId, { role: "assistant", content: c + " ⏹", changes: copy[copy.length - 1].changes });
+                void persistMessage(eId, currentChatId, { role: "assistant", content: c + " ⏹", changes: copy[copy.length - 1].changes, tasks: copy[copy.length - 1].tasks });
               }
             } else {
               copy.pop();
@@ -1388,14 +1429,14 @@ export default function ChatPanel({
         experts={experts}
         expertsLoading={expertsLoading}
         selectedId={selectedId}
-        onSelect={(id) => { if (mailOpen) setMailboxOpen(false); router.push(buildPath(id, null)); }}
+        onSelect={(id) => { closeSideViews(); router.push(buildPath(id, null)); }}
         chime={chimeOn}
         onToggleChime={toggleChime}
         onNewExpert={() => setNewExpertOpen(true)}
         chats={chats}
         currentChatId={currentChatId}
-        onSelectChat={(chatId) => { if (mailOpen) setMailboxOpen(false); if (selectedId) router.push(buildPath(selectedId, chatId)); }}
-        onNewChat={() => { if (mailOpen) setMailboxOpen(false); if (selectedId) void startNewChat(selectedId, "push"); }}
+        onSelectChat={(chatId) => { closeSideViews(); if (selectedId) router.push(buildPath(selectedId, chatId)); }}
+        onNewChat={() => { closeSideViews(); if (selectedId) void startNewChat(selectedId, "push"); }}
         onDeleteChat={deleteChatAction}
         onRenameChat={renameChatAction}
         onSearch={() => setSearchOpen(true)}
@@ -1403,10 +1444,15 @@ export default function ChatPanel({
         mailNew={mailSummary.newCount}
         mailUnread={mailSummary.unread}
         onToggleMail={() => setMailboxOpen(!mailOpen)}
+        tasksOpen={tasksOpen}
+        tasksDue={tasksDue}
+        onToggleTasks={() => setTaskListOpen(!tasksOpen)}
       />
 
       {mailOpen ? (
         <MailView refreshKey={mailTick} onClose={() => setMailboxOpen(false)} onChanged={() => setMailTick((k) => k + 1)} />
+      ) : tasksOpen ? (
+        <TasksView refreshKey={tasksTick} onClose={() => setTaskListOpen(false)} onChanged={() => setTasksTick((k) => k + 1)} />
       ) : (
 
       <main className="flex-1 flex flex-col min-w-0 chat-surface">
@@ -1504,6 +1550,7 @@ export default function ChatPanel({
                 attachments={m.attachments}
                 changes={m.changes}
                 mail={m.mail}
+                tasks={m.tasks}
                 editable={m.role === "user" && !busy}
                 isEditing={editingIndex === i}
                 editDraft={editingIndex === i ? editDraft : ""}
@@ -1659,7 +1706,7 @@ export default function ChatPanel({
       </main>
       )}
 
-      {!mailOpen && memoryOpen && memoryHostExpert && (
+      {!mailOpen && !tasksOpen && memoryOpen && memoryHostExpert && (
         <MemoryPanel
           expertId={memoryHostExpert.id}
           expertName={memoryHostExpert.name}

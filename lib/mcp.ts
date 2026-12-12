@@ -27,6 +27,14 @@ const BUILTIN_SERVERS: Record<string, () => ServerConfig> = {
       EXPERT_CHAT_EXPERTS_DIR: EXPERTS_DIR,
     },
   }),
+  tasks: () => ({
+    command: process.execPath,
+    args: ["--no-warnings", path.join(process.cwd(), "mcp", "tasks", "server.ts")],
+    env: {
+      EXPERT_CHAT_DB_PATH: DB_PATH,
+      EXPERT_CHAT_DB_DUMP_PATH: DB_DUMP_PATH,
+    },
+  }),
   experts: () => ({
     command: process.execPath,
     args: ["--no-warnings", path.join(process.cwd(), "mcp", "experts", "server.ts")],
@@ -39,7 +47,7 @@ const BUILTIN_SERVERS: Record<string, () => ServerConfig> = {
   }),
 };
 
-const ALWAYS_ON = ["mail"];
+const ALWAYS_ON = ["mail", "tasks"];
 
 type ServerConfig = Record<string, unknown> & { type?: string; env?: Record<string, string> };
 

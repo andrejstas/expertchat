@@ -5,6 +5,7 @@ import { expertColorClasses } from "@/lib/expertColor";
 import { ExpertAvatar } from "./ExpertAvatar";
 import type { ChatMeta } from "./ChatPanel";
 import { MailIcon } from "./MailCard";
+import { TasksIcon } from "./TasksView";
 
 interface VMStats {
   cpuLoadPct: number;
@@ -41,6 +42,9 @@ export default function ExpertSidebar({
   mailNew,
   mailUnread,
   onToggleMail,
+  tasksOpen,
+  tasksDue,
+  onToggleTasks,
 }: {
   experts: Expert[];
   expertsLoading?: boolean;
@@ -60,6 +64,9 @@ export default function ExpertSidebar({
   mailNew: number;
   mailUnread: Record<string, number>;
   onToggleMail: () => void;
+  tasksOpen: boolean;
+  tasksDue: number;
+  onToggleTasks: () => void;
 }) {
   return (
     <aside className="w-80 shrink-0 border-r border-blend panel-surface flex flex-col">
@@ -109,6 +116,24 @@ export default function ExpertSidebar({
           {mailNew > 0 && !mailOpen && (
             <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-accent-500 text-white text-[10px] font-semibold leading-[18px] text-center shadow-elev-1">
               {mailNew > 99 ? "99+" : mailNew}
+            </span>
+          )}
+        </button>
+        <button
+          onClick={onToggleTasks}
+          aria-pressed={tasksOpen}
+          className={`relative shrink-0 w-10 flex items-center justify-center rounded-lg border transition-colors ${
+            tasksOpen
+              ? "bg-accent-500/20 text-accent-200 border-accent-500/40"
+              : "bg-ink-900 hover:bg-ink-850 text-ink-400 hover:text-ink-200 border-ink-800 hover:border-ink-700"
+          }`}
+          title={tasksDue > 0 ? `Tasks · ${tasksDue} due today or overdue` : "Tasks"}
+          aria-label="Tasks"
+        >
+          <TasksIcon size={15} />
+          {tasksDue > 0 && !tasksOpen && (
+            <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-ink-950 text-[10px] font-semibold leading-[18px] text-center shadow-elev-1">
+              {tasksDue > 99 ? "99+" : tasksDue}
             </span>
           )}
         </button>

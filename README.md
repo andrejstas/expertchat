@@ -14,6 +14,7 @@ No API key and no per-token bill: it runs on the [Claude Code](https://docs.clau
 - **You see every change.** When an expert updates its memory, the reply shows a diff of exactly what it wrote. No silent edits.
 - **New expert in a minute.** Click **+**, describe what you need in two sentences, and Claude drafts the expert for you to review.
 - **Fast, even in long chats.** Follow-ups resume the CLI session, so the history comes from the prompt cache instead of being re-sent.
+- **One task list for the whole team.** Any expert adds tasks when you ask; you tick them off, add and edit them yourself in the Tasks view, sorted by what's overdue, due today and high priority.
 - **Don't wait, queue.** Send up to 3 more messages while a reply is still streaming.
 - **More than text.** Mermaid diagrams, "Add to calendar" cards, and images, PDFs and text files via drag and drop.
 - **Nothing hidden.** Thinking and tool calls stream live in a collapsible strip above each reply.
@@ -86,6 +87,8 @@ One tool ships with the app: **`db`**. With `tools: [db]` an expert keeps struct
 Every expert also has a **mailbox** (the built-in `mail` tool, no setup): when you ask (or approve its draft), an expert sends a message to one or more other experts, e.g. Job Hunter tells the FIRE Advisor about a salary offer. The recipient gets it with your next message in its chat, takes it into account, and the message shows as a small card above its reply. Experts don't wake each other up: a message waits until you talk to the recipient. A badge next to an expert shows unread mail; the envelope next to Search opens all messages (who sent what to whom, who has read it), and only you can delete them.
 
 The other built-in tool, **`experts`**, is for an auditor expert (e.g. *Expert Auditor*): it reads every expert's prompt, its memory, the guide in `docs/creating-experts.md` and the rules the app adds to every prompt, looks for contradictions, duplicates and inconsistencies, and proposes concrete edits. After you approve one, it changes the other expert's prompt text or description (never its own, never tools or model), or your shared rules; the diff shows under its reply.
+
+**Tasks** are built in too (the `tasks` tool, no setup): one task list for you and every expert. An expert adds or changes a task when you ask or approve it (e.g. Job Hunter adds "send the CV by Friday"), and a small card under its reply shows what changed. The checkbox button next to the mailbox opens the list: overdue, today, high priority, the rest, and what you finished in the last week. Tick a task off (with Undo), add one by hand, or click it to edit the title, notes, status, priority, due date or estimate. The badge counts what's due today or overdue. Experts can't delete tasks; you can, in the list. Tasks are stored in `data/db.sqlite` and `db.sql`, next to the mailbox.
 
 **Shared rules.** Rules you want every expert to follow (tone, language, how to write dates…) go in `data/shared.md`. The app adds them to every expert's prompt, right after its own (which wins where they differ), on every message, so an edit applies without a restart. No file, nothing added.
 

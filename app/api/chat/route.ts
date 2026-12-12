@@ -14,6 +14,8 @@ import { snapshotMemory, diffSnapshots } from "@/lib/memoryDiff";
 import { mcpForExpert } from "@/lib/mcp";
 import { EXPERTS_DIR, SHARED_RULES_PATH } from "@/lib/dataDir";
 import { markRead, unreadFor } from "@/lib/mailbox";
+import { addTaskChange } from "@/lib/tasks";
+import type { TaskChange } from "@/lib/types";
 import {
   CALENDAR_SECTION,
   DIAGRAMS_SECTION,
@@ -204,6 +206,8 @@ export async function POST(req: NextRequest) {
       let firstInnerEvent = true;
       const writeToolIds = new Set<string>();
       let lastChangesKey = "[]";
+      const taskToolIds = new Set<string>();
+      let taskChanges: TaskChange[] = [];
       const reportChanges = async () => {
         if (!memoryDir && !expertsDir) return;
         const changes = [
@@ -244,9 +248,19 @@ export async function POST(req: NextRequest) {
             if (evt.type === "tool_use" && (evt.name === "Edit" || evt.name === "Write" || evt.name === "mcp__experts__edit_expert" || evt.name === "mcp__experts__edit_shared")) {
               writeToolIds.add(evt.id);
             }
+            if (evt.type === "tool_use" && (evt.name === "mcp__tasks__add_task" || evt.name === "mcp__tasks__update_task")) {
+              taskToolIds.add(evt.id);
+            }
             send(evt);
             if (evt.type === "tool_result" && !evt.isError && writeToolIds.has(evt.toolUseId)) {
               await reportChanges();
+            }
+            if (evt.type === "tool_result" && !evt.isError && taskToolIds.has(evt.toolUseId)) {
+              const next = addTaskChange(taskChanges, evt.content);
+              if (next !== taskChanges) {
+                taskChanges = next;
+                send({ type: "tasks", changes: taskChanges });
+              }
             }
           }
           if (!sessionMissing) break;

@@ -40,6 +40,7 @@ app/
       upload, raw         # multipart upload + path-restricted file serving
     expert-icon/[id]/     # per-expert favicon SVG (expert colour + initials)
   layout.tsx, globals.css, apple-icon.svg
+  manifest.ts             # web app manifest; scope "/" keeps every chat inside the iPhone home-screen app
   (chat)/layout.tsx     # renders ChatPanel, so it stays mounted across chat/expert URLs
   (chat)/page.tsx, (chat)/home/page.tsx, (chat)/c/[expertId]/[[...rest]]/page.tsx  # render nothing; the last one's generateMetadata sets tab title + favicon per expert
 middleware.ts             # refuses unknown Host headers and cross-site writes (the app has no login)

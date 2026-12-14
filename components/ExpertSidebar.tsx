@@ -88,7 +88,7 @@ export default function ExpertSidebar({
             Expert Chat
           </div>
           <div className="text-[10.5px] uppercase tracking-wider text-ink-500 mt-1.5 font-medium leading-none">
-            v0.2 · multi-chat
+            v{process.env.APP_VERSION}
           </div>
         </div>
         {onClose && (

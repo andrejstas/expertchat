@@ -12,7 +12,7 @@ next-env.d.ts
 
 # Local-only state — chats and settings
 .settings.json
-chats/
+/chats/
 
 # Personal data — its own git repo (experts + memory)
 data/

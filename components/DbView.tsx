@@ -308,7 +308,7 @@ export default function DbView({ expertId, refreshKey }: { expertId: string; ref
         <button
           key={t.name}
           onClick={() => openTable(t.name)}
-          className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-ink-900 hover:shadow-elev-1 border border-transparent hover:border-ink-800 transition-all duration-200"
+          className="block w-full text-left px-2.5 py-2 rounded-lg hover:bg-ink-900 hover:shadow-elev-1 border border-transparent hover:border-ink-800 transition-all duration-200"
         >
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-[12.5px] text-ink-100 font-medium truncate">{t.name}</span>

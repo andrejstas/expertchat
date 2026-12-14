@@ -256,7 +256,7 @@ function ExpertRow({
     <div>
       <button
         onClick={onSelect}
-        className={`group relative w-full text-left rounded-lg px-2.5 py-2.5 transition-all duration-200 ${
+        className={`group relative block w-full text-left rounded-lg px-2.5 py-2.5 transition-all duration-200 ${
           isSelected ? "bg-ink-850 shadow-elev-1" : "hover:bg-ink-900"
         }`}
       >

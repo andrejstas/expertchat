@@ -15,6 +15,7 @@ No API key and no per-token bill: it runs on the [Claude Code](https://docs.clau
 - **New expert in a minute.** Click **+**, describe what you need in two sentences, and Claude drafts the expert for you to review.
 - **Fast, even in long chats.** Follow-ups resume the CLI session, so the history comes from the prompt cache instead of being re-sent.
 - **One task list for the whole team.** Any expert adds tasks when you ask; you tick them off, add and edit them yourself in the Tasks view, sorted by what's overdue, due today and high priority.
+- **Archive old chats.** The archive button in a chat's header takes it out of the sidebar list; the archive next to "+" lists them, and writing to one brings it back.
 - **Don't wait, queue.** Send up to 3 more messages while a reply is still streaming.
 - **More than text.** Mermaid diagrams, "Add to calendar" cards, and images, PDFs and text files via drag and drop.
 - **Nothing hidden.** Thinking and tool calls stream live in a collapsible strip above each reply.

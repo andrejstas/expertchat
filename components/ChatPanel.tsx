@@ -14,6 +14,7 @@ import ModelPill from "./ModelPill";
 import NewExpertDialog from "./NewExpertDialog";
 import type { FileChange, MailMessage, TaskChange } from "@/lib/types";
 import MailView from "./MailView";
+import ArchiveView, { ArchiveIcon } from "./ArchiveView";
 import TasksView, { localDate } from "./TasksView";
 
 interface Expert {
@@ -237,6 +238,7 @@ export interface ChatMeta {
   updatedAt: string;
   msgCount: number;
   effort: Effort;
+  archivedAt?: string;
 }
 
 const TOKEN_BUDGET = 50_000;
@@ -439,6 +441,7 @@ export default function ChatPanel({
   const [toast, setToast] = useState<string | null>(null);
   const [mailOpen, setMailOpen] = useState(false);
   const [tasksOpen, setTasksOpen] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
   const [tasksTick, setTasksTick] = useState(0);
   const [tasksDue, setTasksDue] = useState(0);
   const [mailTick, setMailTick] = useState(0);
@@ -471,7 +474,7 @@ export default function ChatPanel({
   function setMailboxOpen(open: boolean) {
     localStorage.setItem(MAIL_SEEN_KEY, new Date().toISOString());
     setMailOpen(open);
-    if (open) setTasksOpen(false);
+    if (open) { setTasksOpen(false); setArchiveOpen(false); }
     setMailTick((k) => k + 1);
   }
 
@@ -491,6 +494,7 @@ export default function ChatPanel({
 
   function setTaskListOpen(open: boolean) {
     if (open && mailOpen) setMailboxOpen(false);
+    if (open) setArchiveOpen(false);
     setTasksOpen(open);
     setTasksTick((k) => k + 1);
   }
@@ -498,6 +502,30 @@ export default function ChatPanel({
   function closeSideViews() {
     if (mailOpen) setMailboxOpen(false);
     if (tasksOpen) setTaskListOpen(false);
+    setArchiveOpen(false);
+  }
+
+  function setArchiveListOpen(open: boolean) {
+    if (open) {
+      if (mailOpen) setMailboxOpen(false);
+      if (tasksOpen) setTaskListOpen(false);
+    }
+    setArchiveOpen(open);
+  }
+
+  function markArchived(chatId: string, archived: boolean) {
+    setChats((cs) => cs.map((c) => (c.id !== chatId ? c : archived ? { ...c, archivedAt: new Date().toISOString() } : { ...c, archivedAt: undefined })));
+  }
+
+  async function archiveChatAction(chatId: string, archived: boolean) {
+    if (!selectedId) return;
+    markArchived(chatId, archived);
+    const r = await fetch(
+      `/api/chats/archive?expertId=${encodeURIComponent(selectedId)}&id=${encodeURIComponent(chatId)}`,
+      { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ archived }) },
+    ).catch(() => null);
+    if (!r?.ok) showToast(archived ? "Archiving failed" : "Restoring failed");
+    setChatsRefresh((k) => k + 1);
   }
 
   useEffect(() => {
@@ -598,7 +626,7 @@ export default function ChatPanel({
           const target =
             saved && data.chats.find((c) => c.id === saved)
               ? saved
-              : data.chats[0]?.id;
+              : data.chats.find((c) => !c.archivedAt)?.id;
           if (target) {
             await loadChat(selectedId, target);
             router.replace(buildPath(selectedId, target));
@@ -923,6 +951,7 @@ export default function ChatPanel({
         timestamp: new Date().toISOString(),
       };
       setMessages((m) => [...m, userMsg]);
+      markArchived(chatId, false);
 
       const history = [...messages, userMsg].map((m) => ({
         role: m.role,
@@ -1153,6 +1182,7 @@ export default function ChatPanel({
     const expertId = selectedId;
     if (!expertId || !currentChatId) return;
 
+    markArchived(currentChatId, false);
     // Truncate locally: keep [0..idx-1], place new content at idx, drop rest.
     const newMessages: Msg[] = [
       ...messages.slice(0, atIndex),
@@ -1430,6 +1460,7 @@ export default function ChatPanel({
     : tokenPct < 80 ? "bg-amber-500"
     : "bg-rose-500";
 
+  const currentChat = chats.find((c) => c.id === currentChatId) ?? null;
   const menuButton = <MenuButton onClick={() => setNavOpen(true)} dot={mailSummary.newCount > 0 || tasksDue > 0} />;
 
   return (
@@ -1457,6 +1488,8 @@ export default function ChatPanel({
           tasksOpen={tasksOpen}
           tasksDue={tasksDue}
           onToggleTasks={() => { setNavOpen(false); setTaskListOpen(!tasksOpen); }}
+          archiveOpen={archiveOpen}
+          onToggleArchive={() => { setNavOpen(false); setArchiveListOpen(!archiveOpen); }}
           onClose={() => setNavOpen(false)}
         />
         <div className="flex-1 bg-black/50 backdrop-blur-[1px] md:hidden" onClick={() => setNavOpen(false)} aria-hidden />
@@ -1466,6 +1499,15 @@ export default function ChatPanel({
         <MailView refreshKey={mailTick} onClose={() => setMailboxOpen(false)} onChanged={() => setMailTick((k) => k + 1)} menu={menuButton} />
       ) : tasksOpen ? (
         <TasksView refreshKey={tasksTick} onClose={() => setTaskListOpen(false)} onChanged={() => setTasksTick((k) => k + 1)} menu={menuButton} />
+      ) : archiveOpen && activeExpert ? (
+        <ArchiveView
+          expertName={activeExpert.name}
+          chats={chats}
+          onOpen={(chatId) => { setArchiveOpen(false); router.push(buildPath(activeExpert.id, chatId)); }}
+          onRestore={(chatId) => void archiveChatAction(chatId, false)}
+          onClose={() => setArchiveOpen(false)}
+          menu={menuButton}
+        />
       ) : (
 
       <main className="flex-1 flex flex-col min-w-0 chat-surface">
@@ -1486,6 +1528,22 @@ export default function ChatPanel({
                 </div>
               </div>
               <div className="ml-auto flex items-center gap-1.5 md:gap-2">
+                {currentChat && (
+                  <button
+                    onClick={() => void archiveChatAction(currentChat.id, !currentChat.archivedAt)}
+                    disabled={busy}
+                    aria-pressed={!!currentChat.archivedAt}
+                    className={`p-1.5 rounded-md transition disabled:opacity-50 ${
+                      currentChat.archivedAt
+                        ? "bg-accent-500/15 text-accent-300"
+                        : "text-ink-400 hover:text-ink-100 hover:bg-ink-900"
+                    }`}
+                    title={currentChat.archivedAt ? "Archived · click to restore it to the list" : "Archive this chat"}
+                    aria-label={currentChat.archivedAt ? "Restore chat" : "Archive chat"}
+                  >
+                    <ArchiveIcon size={15} />
+                  </button>
+                )}
                 <EffortPill effort={currentEffort} onChange={changeEffort} disabled={busy} />
                 <div className="hidden md:block">
                   <ModelPill
@@ -1577,6 +1635,16 @@ export default function ChatPanel({
                 onRegenerate={() => regenerateAt(i)}
               />
             ))}
+            {currentChat?.archivedAt && !busy && (
+              <div className="flex items-center gap-3 mt-2 mb-1 text-[11px] uppercase tracking-wider text-ink-500 font-semibold">
+                <span className="flex-1 h-px bg-ink-850" />
+                <span className="flex items-center gap-1.5" title="Not in the sidebar list. Writing a message brings it back.">
+                  <ArchiveIcon size={12} />
+                  Archived
+                </span>
+                <span className="flex-1 h-px bg-ink-850" />
+              </div>
+            )}
           </div>
         </div>
 
@@ -1722,7 +1790,7 @@ export default function ChatPanel({
       </main>
       )}
 
-      {!mailOpen && !tasksOpen && memoryOpen && memoryHostExpert && (
+      {!mailOpen && !tasksOpen && !archiveOpen && memoryOpen && memoryHostExpert && (
         <MemoryPanel
           expertId={memoryHostExpert.id}
           expertName={memoryHostExpert.name}

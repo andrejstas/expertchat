@@ -35,6 +35,7 @@ export interface ChatMeta {
   updatedAt: string;
   msgCount: number;
   effort: Effort;
+  archivedAt?: string;
 }
 
 export interface Chat extends ChatMeta {
@@ -71,6 +72,7 @@ interface MetaLine {
   titleAuto: boolean;
   createdAt: string;
   effort?: Effort;
+  archivedAt?: string;
 }
 
 async function readChatFile(file: string): Promise<{ meta: MetaLine; messages: ChatMessage[]; updatedAt: string } | null> {
@@ -121,6 +123,7 @@ export async function listChats(expertId: string): Promise<ChatMeta[]> {
       updatedAt: data.updatedAt,
       msgCount: data.messages.length,
       effort: data.meta.effort ?? DEFAULT_EFFORT,
+      ...(data.meta.archivedAt ? { archivedAt: data.meta.archivedAt } : {}),
     });
   }
   out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -138,6 +141,7 @@ export async function getChat(expertId: string, id: string): Promise<Chat | null
     updatedAt: data.updatedAt,
     msgCount: data.messages.length,
     effort: data.meta.effort ?? DEFAULT_EFFORT,
+    ...(data.meta.archivedAt ? { archivedAt: data.meta.archivedAt } : {}),
     messages: data.messages,
   };
 }
@@ -168,6 +172,18 @@ export async function setChatEffort(expertId: string, id: string, effort: Effort
   await fs.writeFile(file, allLines.join("\n") + "\n", "utf-8");
 }
 
+// Archived chats are left out of the sidebar list; writing to one brings it back.
+export async function setChatArchived(expertId: string, id: string, archived: boolean): Promise<void> {
+  const dir = await chatsDir(expertId);
+  const file = chatFile(dir, id);
+  const data = await readChatFile(file);
+  if (!data) throw new Error(`Chat ${id} not found`);
+  const { archivedAt: _, ...rest } = data.meta;
+  const newMeta: MetaLine = archived ? { ...rest, archivedAt: new Date().toISOString() } : rest;
+  const allLines = [JSON.stringify(newMeta), ...data.messages.map((m) => JSON.stringify(m))];
+  await fs.writeFile(file, allLines.join("\n") + "\n", "utf-8");
+}
+
 export async function appendMessage(
   expertId: string,
   id: string,
@@ -181,6 +197,7 @@ export async function appendMessage(
   // If this is the first user message AND title is still auto, derive a title.
   const isFirstUserMsg = msg.role === "user" && !data.messages.some((m) => m.role === "user");
   const shouldUpdateTitle = isFirstUserMsg && data.meta.titleAuto;
+  const unarchive = msg.role === "user" && !!data.meta.archivedAt;
 
   const now = new Date().toISOString();
   const lineObj: ChatMessage = {
@@ -202,13 +219,12 @@ export async function appendMessage(
   }
   const line = JSON.stringify(lineObj);
 
-  if (shouldUpdateTitle) {
-    // Rewrite meta with derived title, keep existing messages, append new line.
-    const newMeta: MetaLine = {
-      ...data.meta,
-      title: deriveTitle(msg.content),
-      titleAuto: true,
-    };
+  if (shouldUpdateTitle || unarchive) {
+    // Rewrite meta (derived title, no longer archived), keep existing messages, append new line.
+    const { archivedAt: _, ...rest } = data.meta;
+    const newMeta: MetaLine = shouldUpdateTitle
+      ? { ...rest, title: deriveTitle(msg.content), titleAuto: true }
+      : rest;
     const allLines = [
       JSON.stringify(newMeta),
       ...data.messages.map((m) => JSON.stringify(m)),
@@ -259,7 +275,8 @@ export async function editMessageAt(
     timestamp: new Date().toISOString(),
   };
   const truncated = [...data.messages.slice(0, atIndex), replaced];
-  const lines = [JSON.stringify(data.meta), ...truncated.map((m) => JSON.stringify(m))];
+  const { archivedAt: _, ...meta } = data.meta;
+  const lines = [JSON.stringify(meta), ...truncated.map((m) => JSON.stringify(m))];
   await fs.writeFile(file, lines.join("\n") + "\n", "utf-8");
 }
 

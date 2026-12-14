@@ -27,7 +27,7 @@ app/
   api/
     chat/                 # streaming chat endpoint (NDJSON: text, thinking_delta, tool_use, tool_result, error)
     chats/                # CRUD for saved chats (per-expert)
-      list, get, create, append, edit, rename, delete, search, effort
+      list, get, create, append, edit, rename, delete, search, effort, archive
     experts/              # expert listing; draft (Claude writes prompt from a brief), create
     memory/
       list, file, search  # memory inventory + per-file GET/PUT (archived/* refused; readonly/* editable by the user) + full-text search
@@ -60,6 +60,7 @@ components/
   MailCard.tsx            # "N messages from …" card above a reply: the mail delivered with the user's message
   TasksView.tsx           # Tasks view in the main area (checkbox button next to the mailbox): grouped list, done + undo, add, inline edit
   TasksCard.tsx           # "Tasks" card under a reply: tasks the expert added or changed in it
+  ArchiveView.tsx         # one expert's archived chats in the main area (archive button next to "+" in the sidebar): open, restore
   ModelPill.tsx           # model dropdown (preset list + custom id input)
   ChangesList.tsx         # "Memory changes" card under a reply: per-file +/− rows, click for the diff
   NewExpertDialog.tsx     # "+" next to Experts: brief → Claude draft → review → create
@@ -123,6 +124,7 @@ chats/<id>/               # auto-created: <chatId>.jsonl + .attachments/ per cha
 - **Per-expert browser tabs.** Tab title = expert name and favicon = `/api/expert-icon/<id>` via `generateMetadata`. Next leaves the previous page's icon `<link>` in `<head>` on client navigation, so `ChatPanel` re-points all icon links at the selected expert.
 - **Memory diffs are persisted, activity is not.** The chat route snapshots the expert's memory dir before the turn; after each successful Edit/Write it streams a `changes` event (diff vs. that snapshot). The client keeps the latest one on the reply and saves it as `changes` on the assistant message line, so diffs survive reloads. Not part of the session fingerprint or the transcript.
 - **Activity (thinking + tool calls) is live-only — never persisted.** Keeps JSONL chat files small.
+- **Archived chats** keep `archivedAt` in the JSONL meta line: left out of the sidebar list (and of the default chat picked when opening an expert), listed in `ArchiveView`, still found by ⌘K. The archive button in the chat header toggles it; the chat stays open with an "Archived" line under the messages. A user message (append or edit/resend) clears it, so writing to an archived chat brings it back.
 - **Chat history JSONL** files live at `chats/<expert>/<chatId>.jsonl` with a meta line followed by message lines. Pure append after first user message (which updates the auto-derived title).
 - **Tailwind content paths include `lib/**`** because `lib/expertColor.ts` declares dynamic colour classes as string literals — without scanning `lib/`, JIT prunes them and per-expert colours disappear.
 - **`Message` is `React.memo`-wrapped** with a custom comparator that ignores callback identity. Without this, every keystroke in the input re-renders all bubbles (ReactMarkdown re-parsing) and typing visibly lags in long chats.

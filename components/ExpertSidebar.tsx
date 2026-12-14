@@ -6,6 +6,7 @@ import { ExpertAvatar } from "./ExpertAvatar";
 import type { ChatMeta } from "./ChatPanel";
 import { MailIcon } from "./MailCard";
 import { TasksIcon } from "./TasksView";
+import { ArchiveIcon } from "./ArchiveView";
 
 interface VMStats {
   cpuLoadPct: number;
@@ -45,6 +46,8 @@ export default function ExpertSidebar({
   tasksOpen,
   tasksDue,
   onToggleTasks,
+  archiveOpen,
+  onToggleArchive,
   onClose,
 }: {
   experts: Expert[];
@@ -68,6 +71,8 @@ export default function ExpertSidebar({
   tasksOpen: boolean;
   tasksDue: number;
   onToggleTasks: () => void;
+  archiveOpen: boolean;
+  onToggleArchive: () => void;
   onClose?: () => void;
 }) {
   return (
@@ -196,7 +201,10 @@ export default function ExpertSidebar({
                 isSelected={isSelected}
                 onSelect={() => onSelect(e.id)}
                 unread={mailUnread[e.id] ?? 0}
-                chats={isSelected ? chats : []}
+                chats={isSelected ? chats.filter((ch) => !ch.archivedAt) : []}
+                archivedCount={isSelected ? chats.filter((ch) => ch.archivedAt).length : 0}
+                archiveOpen={isSelected && archiveOpen}
+                onToggleArchive={onToggleArchive}
                 currentChatId={currentChatId}
                 onSelectChat={onSelectChat}
                 onNewChat={onNewChat}
@@ -226,6 +234,9 @@ function ExpertRow({
   onDeleteChat,
   onRenameChat,
   unread,
+  archivedCount,
+  archiveOpen,
+  onToggleArchive,
 }: {
   expert: Expert;
   isSelected: boolean;
@@ -237,6 +248,9 @@ function ExpertRow({
   onNewChat: () => void;
   onDeleteChat: (chatId: string) => void;
   onRenameChat: (chatId: string, title: string) => void;
+  archivedCount: number;
+  archiveOpen: boolean;
+  onToggleArchive: () => void;
 }) {
   const c = expertColorClasses(expert.id);
 
@@ -286,6 +300,22 @@ function ExpertRow({
             <span className="text-[11px] uppercase tracking-wider text-ink-500 font-semibold">
               Conversations · {chats.length}
             </span>
+            <div className="flex items-center gap-0.5">
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleArchive();
+              }}
+              aria-pressed={archiveOpen}
+              className={`flex items-center gap-1 rounded px-1 py-0.5 text-[10.5px] font-mono transition ${
+                archiveOpen ? "bg-accent-500/20 text-accent-200" : "text-ink-400 hover:text-ink-100 hover:bg-ink-900"
+              }`}
+              title={`Archived conversations · ${archivedCount}`}
+              aria-label="Archived conversations"
+            >
+              <ArchiveIcon size={12} />
+              {archivedCount > 0 && archivedCount}
+            </button>
             <button
               onClick={(e) => {
                 e.stopPropagation();
@@ -298,6 +328,7 @@ function ExpertRow({
                 <path d="M8 3v10M3 8h10" />
               </svg>
             </button>
+            </div>
           </div>
           {chats.length === 0 && (
             <div className="text-[12px] text-ink-500 px-2 py-1.5 italic">No conversations yet.</div>
@@ -503,7 +534,7 @@ function ExpertSkeletonList() {
   );
 }
 
-function formatRelative(iso: string): string {
+export function formatRelative(iso: string): string {
   const d = new Date(iso);
   const diff = (Date.now() - d.getTime()) / 1000;
   if (diff < 60) return "now";

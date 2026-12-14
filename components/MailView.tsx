@@ -6,7 +6,7 @@ import { MailIcon, formatMailTime } from "./MailCard";
 
 // The user's view of the mailbox: every message between experts, newest first.
 // Experts can't delete messages; the user can, here.
-export default function MailView({ refreshKey, onClose, onChanged }: { refreshKey: number; onClose: () => void; onChanged: () => void }) {
+export default function MailView({ refreshKey, onClose, onChanged, menu }: { refreshKey: number; onClose: () => void; onChanged: () => void; menu?: React.ReactNode }) {
   const [messages, setMessages] = useState<MailMessage[] | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -34,8 +34,9 @@ export default function MailView({ refreshKey, onClose, onChanged }: { refreshKe
 
   return (
     <main className="flex-1 flex flex-col min-w-0 chat-surface">
-      <header className="border-b border-blend px-6 h-16 flex items-center gap-3">
-        <div className="w-9 h-9 rounded-lg bg-accent-500/15 text-accent-300 ring-1 ring-accent-500/30 flex items-center justify-center">
+      <header className="border-b border-blend px-3 md:px-6 h-14 md:h-16 flex items-center gap-2.5 md:gap-3">
+        {menu}
+        <div className="shrink-0 w-8 h-8 md:w-9 md:h-9 rounded-lg bg-accent-500/15 text-accent-300 ring-1 ring-accent-500/30 flex items-center justify-center">
           <MailIcon size={16} />
         </div>
         <div className="min-w-0 flex-1">
@@ -56,7 +57,7 @@ export default function MailView({ refreshKey, onClose, onChanged }: { refreshKe
         </button>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-6 py-5">
+      <div className="flex-1 overflow-y-auto px-3 md:px-6 py-4 md:py-5">
         <div className="max-w-3xl mx-auto">
           {error && <div className="mb-3 text-[12.5px] text-rose-300">{error}</div>}
           {messages === null ? (

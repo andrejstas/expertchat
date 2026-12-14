@@ -316,7 +316,7 @@ export default function DbView({ expertId, refreshKey }: { expertId: string; ref
               {t.rows} {t.rows === 1 ? "row" : "rows"}
             </span>
           </div>
-          {t.description && <div className="text-[11px] text-ink-400 line-clamp-2 mt-0.5">{t.description}</div>}
+          {t.description && <div className="text-[11px] text-ink-400 line-clamp-2 max-h-[3em] mt-0.5">{t.description}</div>}
         </button>
       ))}
     </div>

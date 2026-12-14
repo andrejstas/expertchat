@@ -32,7 +32,7 @@ export default function ImageLightbox({ images, index, onIndex, onClose }: Props
       aria-modal="true"
       aria-label={image.alt}
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center px-20 py-12 bg-black/80 backdrop-blur-sm animate-fade-up"
+      className="fixed inset-0 z-50 flex items-center justify-center px-3 py-12 md:px-20 bg-black/80 backdrop-blur-sm animate-fade-up"
     >
       <img
         src={image.src}

@@ -79,7 +79,7 @@ function MessageBase({
     <div className={`flex group/msg ${isUser ? "justify-end" : "justify-start"} mb-5 animate-fade-up`}>
       {/* Edit + regenerate icons — show on hover for user messages */}
       {isUser && editable && !isEditing && (
-        <div className="self-center mr-2 flex items-center gap-0.5 opacity-0 group-hover/msg:opacity-100 transition">
+        <div className="self-center mr-1 md:mr-2 flex items-center gap-0.5 opacity-0 group-hover/msg:opacity-100 touch:opacity-100 transition">
           <button
             onClick={onRegenerate}
             className="p-1.5 rounded-md text-ink-500 hover:text-ink-100 hover:bg-ink-900 transition"
@@ -105,7 +105,7 @@ function MessageBase({
       )}
 
       {!isUser && expertId && (
-        <div className="shrink-0 mt-0.5 mr-3" aria-hidden>
+        <div className="shrink-0 mt-0.5 mr-2 md:mr-3" aria-hidden>
           <ExpertAvatar
             id={expertId}
             name={expertName ?? "AI"}
@@ -114,7 +114,7 @@ function MessageBase({
         </div>
       )}
 
-      <div className={`max-w-[80%] ${isUser ? "" : "min-w-0"} ${isEditing ? "w-full" : ""}`}>
+      <div className={`max-w-[88%] md:max-w-[80%] ${isUser ? "" : "min-w-0"} ${isEditing ? "w-full" : ""}`}>
         {!isUser && live && (
           <LiveStatus live={live} colors={colors} />
         )}
@@ -180,7 +180,7 @@ function MessageBase({
               <div>
                 {attachments && attachments.length > 0 && <Attachments attachments={attachments} />}
                 {content && (
-                  <div className="whitespace-pre-wrap leading-relaxed text-[14px]">{content}</div>
+                  <div className="whitespace-pre-wrap [overflow-wrap:anywhere] leading-relaxed text-[14px]">{content}</div>
                 )}
               </div>
             ) : content ? (

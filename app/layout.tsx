@@ -17,7 +17,10 @@ export const metadata = {
   title: "Expert Chat",
   description: "Talk to specialised experts backed by Claude.",
   icons: { icon: "/icon.svg" },
+  appleWebApp: { capable: true, title: "Expert Chat" },
 };
+
+export const viewport = { themeColor: "#0d0918" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

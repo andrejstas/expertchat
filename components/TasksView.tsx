@@ -62,7 +62,7 @@ const inputClass =
 
 // The user's task list: what's due first, mark done with one click (undo for a few
 // seconds), add and edit by hand. No AI involved.
-export default function TasksView({ refreshKey, onClose, onChanged }: { refreshKey: number; onClose: () => void; onChanged: () => void }) {
+export default function TasksView({ refreshKey, onClose, onChanged, menu }: { refreshKey: number; onClose: () => void; onChanged: () => void; menu?: React.ReactNode }) {
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
@@ -143,8 +143,9 @@ export default function TasksView({ refreshKey, onClose, onChanged }: { refreshK
 
   return (
     <main className="flex-1 flex flex-col min-w-0 chat-surface relative">
-      <header className="border-b border-blend px-6 h-16 flex items-center gap-3">
-        <div className="w-9 h-9 rounded-lg bg-accent-500/15 text-accent-300 ring-1 ring-accent-500/30 flex items-center justify-center">
+      <header className="border-b border-blend px-3 md:px-6 h-14 md:h-16 flex items-center gap-2.5 md:gap-3">
+        {menu}
+        <div className="shrink-0 w-8 h-8 md:w-9 md:h-9 rounded-lg bg-accent-500/15 text-accent-300 ring-1 ring-accent-500/30 flex items-center justify-center">
           <TasksIcon size={16} />
         </div>
         <div className="min-w-0 flex-1">
@@ -165,7 +166,7 @@ export default function TasksView({ refreshKey, onClose, onChanged }: { refreshK
         </button>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-6 py-5">
+      <div className="flex-1 overflow-y-auto px-3 md:px-6 py-4 md:py-5">
         <div className="max-w-3xl mx-auto">
           <AddTask onAdd={async (values) => {
             try {
@@ -265,10 +266,10 @@ function AddTask({ onAdd }: { onAdd: (values: Record<string, unknown>) => Promis
         onChange={(e) => setTitle(e.target.value)}
         placeholder="Add a task…"
         maxLength={200}
-        className={`${inputClass} flex-1 min-w-[200px]`}
+        className={`${inputClass} basis-full md:basis-auto flex-1 min-w-[200px]`}
         aria-label="New task"
       />
-      <input type="date" value={due} onChange={(e) => setDue(e.target.value)} className={`${inputClass} w-[140px]`} aria-label="Due date" title="Due date (optional)" />
+      <input type="date" value={due} onChange={(e) => setDue(e.target.value)} className={`${inputClass} flex-1 md:flex-none md:w-[140px]`} aria-label="Due date" title="Due date (optional)" />
       <select value={priority} onChange={(e) => setPriority(e.target.value as TaskPriority)} className={inputClass} aria-label="Priority">
         {(Object.keys(PRIORITY_LABEL) as TaskPriority[]).map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
       </select>

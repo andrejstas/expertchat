@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import ExpertSidebar from "./ExpertSidebar";
+import ExpertSidebar, { MenuButton } from "./ExpertSidebar";
 import Message, { ToolEvent } from "./Message";
 import type { Activity } from "./MessageActivity";
 import type { LiveState, Stage } from "./LiveStatus";
@@ -268,7 +268,7 @@ function EffortPill({
         title="Effort level"
       >
         <span className={`w-1.5 h-1.5 rounded-full ${dotColor}`} />
-        <span className="font-mono">effort: {effort}</span>
+        <span className="font-mono whitespace-nowrap"><span className="hidden md:inline">effort: </span>{effort}</span>
       </button>
       {open && (
         <>
@@ -407,6 +407,13 @@ export default function ChatPanel({
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [memoryOpen, setMemoryOpen] = useState(true);
+  // Phone width: the sidebar is a drawer, the memory panel covers the chat (so it starts closed).
+  const [navOpen, setNavOpen] = useState(false);
+  const [touch, setTouch] = useState(false);
+  useEffect(() => {
+    if (window.matchMedia("(max-width: 767px)").matches) setMemoryOpen(false);
+    setTouch(window.matchMedia("(hover: none)").matches);
+  }, []);
   const [memoryRefreshKey, setMemoryRefreshKey] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
   const [newExpertOpen, setNewExpertOpen] = useState(false);
@@ -1376,7 +1383,7 @@ export default function ChatPanel({
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey && !touch) {
       e.preventDefault();
       send();
       return;
@@ -1423,62 +1430,71 @@ export default function ChatPanel({
     : tokenPct < 80 ? "bg-amber-500"
     : "bg-rose-500";
 
+  const menuButton = <MenuButton onClick={() => setNavOpen(true)} dot={mailSummary.newCount > 0 || tasksDue > 0} />;
+
   return (
-    <div className="flex h-screen">
-      <ExpertSidebar
-        experts={experts}
-        expertsLoading={expertsLoading}
-        selectedId={selectedId}
-        onSelect={(id) => { closeSideViews(); router.push(buildPath(id, null)); }}
-        chime={chimeOn}
-        onToggleChime={toggleChime}
-        onNewExpert={() => setNewExpertOpen(true)}
-        chats={chats}
-        currentChatId={currentChatId}
-        onSelectChat={(chatId) => { closeSideViews(); if (selectedId) router.push(buildPath(selectedId, chatId)); }}
-        onNewChat={() => { closeSideViews(); if (selectedId) void startNewChat(selectedId, "push"); }}
-        onDeleteChat={deleteChatAction}
-        onRenameChat={renameChatAction}
-        onSearch={() => setSearchOpen(true)}
-        mailOpen={mailOpen}
-        mailNew={mailSummary.newCount}
-        mailUnread={mailSummary.unread}
-        onToggleMail={() => setMailboxOpen(!mailOpen)}
-        tasksOpen={tasksOpen}
-        tasksDue={tasksDue}
-        onToggleTasks={() => setTaskListOpen(!tasksOpen)}
-      />
+    <div className="flex h-dvh">
+      <div className={`${navOpen ? "fixed inset-0 z-40 flex" : "hidden"} md:static md:z-auto md:flex`}>
+        <ExpertSidebar
+          experts={experts}
+          expertsLoading={expertsLoading}
+          selectedId={selectedId}
+          onSelect={(id) => { setNavOpen(false); closeSideViews(); router.push(buildPath(id, null)); }}
+          chime={chimeOn}
+          onToggleChime={toggleChime}
+          onNewExpert={() => { setNavOpen(false); setNewExpertOpen(true); }}
+          chats={chats}
+          currentChatId={currentChatId}
+          onSelectChat={(chatId) => { setNavOpen(false); closeSideViews(); if (selectedId) router.push(buildPath(selectedId, chatId)); }}
+          onNewChat={() => { setNavOpen(false); closeSideViews(); if (selectedId) void startNewChat(selectedId, "push"); }}
+          onDeleteChat={deleteChatAction}
+          onRenameChat={renameChatAction}
+          onSearch={() => { setNavOpen(false); setSearchOpen(true); }}
+          mailOpen={mailOpen}
+          mailNew={mailSummary.newCount}
+          mailUnread={mailSummary.unread}
+          onToggleMail={() => { setNavOpen(false); setMailboxOpen(!mailOpen); }}
+          tasksOpen={tasksOpen}
+          tasksDue={tasksDue}
+          onToggleTasks={() => { setNavOpen(false); setTaskListOpen(!tasksOpen); }}
+          onClose={() => setNavOpen(false)}
+        />
+        <div className="flex-1 bg-black/50 backdrop-blur-[1px] md:hidden" onClick={() => setNavOpen(false)} aria-hidden />
+      </div>
 
       {mailOpen ? (
-        <MailView refreshKey={mailTick} onClose={() => setMailboxOpen(false)} onChanged={() => setMailTick((k) => k + 1)} />
+        <MailView refreshKey={mailTick} onClose={() => setMailboxOpen(false)} onChanged={() => setMailTick((k) => k + 1)} menu={menuButton} />
       ) : tasksOpen ? (
-        <TasksView refreshKey={tasksTick} onClose={() => setTaskListOpen(false)} onChanged={() => setTasksTick((k) => k + 1)} />
+        <TasksView refreshKey={tasksTick} onClose={() => setTaskListOpen(false)} onChanged={() => setTasksTick((k) => k + 1)} menu={menuButton} />
       ) : (
 
       <main className="flex-1 flex flex-col min-w-0 chat-surface">
-        <header className="border-b border-blend px-6 h-16 flex items-center gap-3">
+        <header className="border-b border-blend px-3 md:px-6 h-14 md:h-16 flex items-center gap-2.5 md:gap-3">
+          {menuButton}
           {activeExpert && activeColors ? (
             <>
               <ExpertAvatar
                 id={activeExpert.id}
                 name={activeExpert.name}
-                className="w-9 h-9 rounded-lg shadow-elev-1"
+                className="shrink-0 w-8 h-8 md:w-9 md:h-9 rounded-lg shadow-elev-1"
                 textSizeClass="text-[11.5px]"
               />
-              <div className="text-[15px] leading-tight">
-                <div className="font-medium text-ink-100">{activeExpert.name}</div>
-                <div className="text-[11px] text-ink-500 mt-0.5">
+              <div className="min-w-0 text-[15px] leading-tight">
+                <div className="font-medium text-ink-100 truncate">{activeExpert.name}</div>
+                <div className="hidden md:block text-[11px] text-ink-500 mt-0.5">
                   Talking to expert
                 </div>
               </div>
-              <div className="ml-auto flex items-center gap-2">
+              <div className="ml-auto flex items-center gap-1.5 md:gap-2">
                 <EffortPill effort={currentEffort} onChange={changeEffort} disabled={busy} />
-                <ModelPill
-                  model={activeExpert.model}
-                  onChange={activeExpert.modelOverride ? undefined : changeExpertModel}
-                  heading="Model for all experts"
-                  disabled={busy}
-                />
+                <div className="hidden md:block">
+                  <ModelPill
+                    model={activeExpert.model}
+                    onChange={activeExpert.modelOverride ? undefined : changeExpertModel}
+                    heading="Model for all experts"
+                    disabled={busy}
+                  />
+                </div>
                 <button
                   onClick={() => setMemoryOpen((v) => !v)}
                   className={`p-1.5 rounded-md transition ${
@@ -1504,10 +1520,10 @@ export default function ChatPanel({
           )}
         </header>
 
-        <div ref={scrollRef} className="flex-1 overflow-y-auto px-6 py-6">
+        <div ref={scrollRef} className="flex-1 overflow-y-auto px-3 md:px-6 py-4 md:py-6">
           <div className="max-w-3xl mx-auto">
             {messages.length === 0 && activeExpert && activeColors && (
-              <div className="text-center mt-20 animate-fade-up">
+              <div className="text-center mt-10 md:mt-20 animate-fade-up">
                 <div className="relative inline-block mb-6">
                   <ExpertAvatar
                     id={activeExpert.id}
@@ -1523,7 +1539,7 @@ export default function ChatPanel({
                 <p className="text-ink-400 text-[13.5px] max-w-md mx-auto leading-relaxed">
                   {activeExpert.description}
                 </p>
-                <div className="mt-7 inline-flex items-center gap-1.5 text-[11px] text-ink-500 px-3 py-1.5 rounded-full bg-ink-900 border border-blend">
+                <div className="mt-7 hidden md:inline-flex items-center gap-1.5 text-[11px] text-ink-500 px-3 py-1.5 rounded-full bg-ink-900 border border-blend">
                   <kbd className="font-mono text-[10px] text-ink-300">↵</kbd>
                   <span>send</span>
                   <span className="text-ink-700">·</span>
@@ -1565,7 +1581,7 @@ export default function ChatPanel({
         </div>
 
         <div
-          className={`border-t border-blend px-6 py-5 transition-colors ${dragOver ? "bg-accent-500/5" : ""}`}
+          className={`border-t border-blend px-3 md:px-6 pt-3 pb-2 md:py-5 transition-colors ${dragOver ? "bg-accent-500/5" : ""}`}
           onDragOver={(e) => {
             if (!Array.from(e.dataTransfer.types).includes("Files")) return;
             e.preventDefault();
@@ -1647,7 +1663,7 @@ export default function ChatPanel({
                   }
                 }}
                 onKeyDown={handleKeyDown}
-                placeholder="Type a message…  (↑↓ to recall, ⇧↵ for newline)"
+                placeholder={touch ? "Type a message…" : "Type a message…  (↑↓ to recall, ⇧↵ for newline)"}
                 className="flex-1 bg-transparent text-[14px] text-ink-100 resize-none focus:outline-none placeholder:text-ink-500 py-1.5 max-h-48 leading-relaxed"
                 rows={2}
               />
@@ -1729,7 +1745,7 @@ export default function ChatPanel({
       />
 
       {toast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-rose-500/90 text-white text-[12.5px] font-medium px-4 py-2 rounded-lg shadow-elev-3 animate-fade-up backdrop-blur-sm">
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[92vw] bg-rose-500/90 text-white text-[12.5px] font-medium px-4 py-2 rounded-lg shadow-elev-3 animate-fade-up backdrop-blur-sm">
           {toast}
         </div>
       )}

@@ -45,6 +45,7 @@ export default function ExpertSidebar({
   tasksOpen,
   tasksDue,
   onToggleTasks,
+  onClose,
 }: {
   experts: Expert[];
   expertsLoading?: boolean;
@@ -67,9 +68,10 @@ export default function ExpertSidebar({
   tasksOpen: boolean;
   tasksDue: number;
   onToggleTasks: () => void;
+  onClose?: () => void;
 }) {
   return (
-    <aside className="w-80 shrink-0 border-r border-blend panel-surface flex flex-col">
+    <aside className="w-[min(20rem,85vw)] md:w-80 shrink-0 border-r border-blend panel-surface flex flex-col">
       <div className="px-4 py-4 border-b border-blend flex items-center gap-3">
         <div className="relative w-9 h-9 rounded-lg bg-gradient-to-br from-accent-400 to-accent-600 flex items-center justify-center shadow-elev-2 ring-1 ring-accent-300/20">
           <svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -84,6 +86,17 @@ export default function ExpertSidebar({
             v0.2 · multi-chat
           </div>
         </div>
+        {onClose && (
+          <button
+            onClick={onClose}
+            className="md:hidden text-ink-400 hover:text-ink-100 hover:bg-ink-900 rounded-md p-2 transition"
+            aria-label="Close menu"
+          >
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+              <path d="M4 4l8 8M12 4l-8 8" />
+            </svg>
+          </button>
+        )}
       </div>
 
       <div className="mx-3 mt-3 flex items-stretch gap-2">
@@ -98,7 +111,7 @@ export default function ExpertSidebar({
             <path d="M11 11l3 3" />
           </svg>
           <span className="flex-1 text-[12.5px]">Search…</span>
-          <kbd className="text-[10px] font-mono bg-ink-850 border border-ink-800 rounded px-1.5 py-0.5">⌘K</kbd>
+          <kbd className="hidden md:inline text-[10px] font-mono bg-ink-850 border border-ink-800 rounded px-1.5 py-0.5">⌘K</kbd>
         </button>
       )}
         <button
@@ -260,7 +273,7 @@ function ExpertRow({
                 </span>
               )}
             </div>
-            <div className="text-[12.5px] text-ink-400 mt-0.5 line-clamp-2 leading-snug">
+            <div className="text-[12.5px] text-ink-400 mt-0.5 line-clamp-2 leading-snug max-h-[2.75em]">
               {expert.description}
             </div>
           </div>
@@ -378,7 +391,7 @@ function ChatRow({
           {chat.msgCount > 0 ? `${chat.msgCount} msg${chat.msgCount === 1 ? "" : "s"}` : "empty"} · {formatRelative(chat.updatedAt)}
         </div>
       </div>
-      <div className="shrink-0 mr-1 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition">
+      <div className="shrink-0 mr-1 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 touch:opacity-100 transition">
         <button
           onClick={(e) => {
             e.stopPropagation();
@@ -498,4 +511,19 @@ function formatRelative(iso: string): string {
   if (diff < 86400) return `${Math.floor(diff / 3600)}h`;
   if (diff < 86400 * 7) return `${Math.floor(diff / 86400)}d`;
   return d.toISOString().slice(0, 10);
+}
+
+export function MenuButton({ onClick, dot }: { onClick: () => void; dot?: boolean }) {
+  return (
+    <button
+      onClick={onClick}
+      className="md:hidden relative shrink-0 -ml-1.5 text-ink-300 hover:text-ink-100 hover:bg-ink-900 rounded-md p-2 transition"
+      aria-label="Open menu"
+    >
+      <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
+        <path d="M2.5 4h11M2.5 8h11M2.5 12h11" />
+      </svg>
+      {dot && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-accent-400 ring-2 ring-ink-950" />}
+    </button>
+  );
 }

@@ -39,7 +39,7 @@ export default function IcsBlock({ content }: { content: string }) {
             {formatRange(dtStartMatch, dtEndMatch)}
           </div>
           {description && (
-            <div className="text-[11.5px] text-ink-300 mt-1 line-clamp-2">{description}</div>
+            <div className="text-[11.5px] text-ink-300 mt-1 line-clamp-2 max-h-[3em]">{description}</div>
           )}
         </div>
         <button

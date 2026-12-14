@@ -214,7 +214,7 @@ export default function MemoryPanel({
   return (
     <aside
       style={{ width: `${width}px` }}
-      className={`relative shrink-0 border-l border-blend panel-surface flex flex-col ${isResizing ? "select-none" : ""}`}
+      className={`relative shrink-0 border-l border-blend panel-surface flex flex-col max-md:fixed max-md:inset-0 max-md:z-30 max-md:!w-full ${isResizing ? "select-none" : ""}`}
     >
       <div
         onMouseDown={startResize}
@@ -222,7 +222,7 @@ export default function MemoryPanel({
           setWidth(DEFAULT_WIDTH);
           window.localStorage.setItem(STORAGE_KEY, String(DEFAULT_WIDTH));
         }}
-        className={`absolute left-0 top-0 bottom-0 w-1.5 -ml-0.5 cursor-col-resize group z-10 flex items-center justify-center`}
+        className={`absolute left-0 top-0 bottom-0 w-1.5 -ml-0.5 cursor-col-resize group z-10 max-md:hidden flex items-center justify-center`}
         title="Drag to resize · double-click to reset"
         aria-label="Resize memory panel"
       >
@@ -414,11 +414,11 @@ export default function MemoryPanel({
                         </span>
                       </div>
                       {q && hits?.get(f.relativePath) ? (
-                        <div className="text-[11px] text-ink-400 line-clamp-2 mt-0.5">
+                        <div className="text-[11px] text-ink-400 line-clamp-2 max-h-[3em] mt-0.5">
                           {highlight(hits.get(f.relativePath)!, q)}
                         </div>
                       ) : f.preview && (
-                        <div className="text-[11px] text-ink-400 line-clamp-1 mt-0.5">{f.preview}</div>
+                        <div className="text-[11px] text-ink-400 line-clamp-1 max-h-[1.5em] mt-0.5">{f.preview}</div>
                       )}
                     </button>
                   ))}

@@ -159,7 +159,7 @@ export default function SearchPalette({
                       <span className="text-[13px] text-ink-100 font-medium truncate">{hit.chatTitle}</span>
                       <span className="text-[10px] text-ink-500 font-mono shrink-0">{expert?.name ?? hit.expertId}</span>
                     </div>
-                    <div className="text-[11.5px] text-ink-400 leading-snug line-clamp-2">
+                    <div className="text-[11.5px] text-ink-400 leading-snug line-clamp-2 max-h-[2.75em]">
                       <span className={`mr-1.5 text-[10px] uppercase tracking-wider ${hit.matchRole === "user" ? "text-sky-400" : "text-ink-500"}`}>
                         {hit.matchRole === "user" ? "you" : "ai"}
                       </span>

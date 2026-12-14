@@ -7,7 +7,10 @@ import {
   saveChatSession,
   clearChatSession,
   fingerprintMessages,
+  isValidChatId,
 } from "@/lib/chats";
+import { attachmentsDirFor } from "@/lib/attachments";
+import { isValidExpertId } from "@/lib/expertId";
 import type { ChatRequest } from "@/lib/types";
 import { NextRequest } from "next/server";
 import { snapshotMemory, diffSnapshots } from "@/lib/memoryDiff";
@@ -37,7 +40,21 @@ export const maxDuration = 300;
 export async function POST(req: NextRequest) {
   const body = (await req.json()) as ChatRequest & { effort?: string; chatId?: string };
   const { expertId, messages } = body;
-  if (!expertId) return new Response("expertId required", { status: 400 });
+  if (!isValidExpertId(expertId)) return new Response("invalid expertId", { status: 400 });
+  if (!Array.isArray(messages) || messages.length === 0) return new Response("messages required", { status: 400 });
+  if (body.chatId !== undefined && body.chatId !== null && !isValidChatId(body.chatId)) {
+    return new Response("invalid chatId", { status: 400 });
+  }
+  // Attachments are only ever this chat's own uploads. Any other path would open the model's
+  // file tools (--add-dir) to that folder.
+  const ownAttachmentsDir = body.chatId ? attachmentsDirFor(expertId, body.chatId) : null;
+  for (const m of messages) {
+    for (const a of m.attachments ?? []) {
+      if (!ownAttachmentsDir || typeof a.path !== "string" || path.dirname(path.resolve(a.path)) !== ownAttachmentsDir) {
+        return new Response("attachment outside this chat", { status: 400 });
+      }
+    }
+  }
   const effort: Effort | undefined =
     body.effort && EFFORT_VALUES.includes(body.effort as Effort)
       ? (body.effort as Effort)

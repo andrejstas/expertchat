@@ -111,7 +111,7 @@ The easiest way to reach it is [Tailscale](https://tailscale.com) on both device
 tailscale serve --bg 3000
 ```
 
-Then open `https://<machine>.<tailnet>.ts.net` on the phone. Any other private network works too.
+Then open `https://<machine>.<tailnet>.ts.net` on the phone. Any other private network works too: list the name or IP address you open the app by in `EXPERT_CHAT_ALLOWED_HOSTS` (comma-separated), because the app answers only to `localhost` and `*.ts.net` by default.
 
 The app has no login: anyone who can reach it can read and use your experts. Keep it on your private network, never on the public internet (so no `tailscale funnel`).
 
@@ -121,7 +121,7 @@ Experts run `claude` with `--permission-mode bypassPermissions` and only the too
 
 The memory folder is where experts are told to work, not a sandbox: `Read`/`Edit`/`Write` can reach any file the server process can, and web fetches can reach any URL. Run it in a VM or container that only holds what the experts may see.
 
-The app itself has no login, so never expose it to the internet; reach it from other devices only over a private network (see [On your phone](#on-your-phone)).
+The app itself has no login, so never expose it to the internet; reach it from other devices only over a private network (see [On your phone](#on-your-phone)). It does guard against the browser you use it in: a request that changes anything is refused when it comes from another web page (otherwise any open page could send a message to an expert), and every request is refused unless it's addressed to `localhost`, a `*.ts.net` name or a host in `EXPERT_CHAT_ALLOWED_HOSTS` (so a site can't re-point its own domain at your machine and read your chats).
 
 ## Docs
 

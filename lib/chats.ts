@@ -53,6 +53,10 @@ function chatFile(dir: string, id: string): string {
   return path.join(dir, `${id}.jsonl`);
 }
 
+export function isValidChatId(id: unknown): id is string {
+  return typeof id === "string" && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(id) && id.length <= 60;
+}
+
 function generateId(): string {
   const now = new Date();
   const ts = now.toISOString().replace(/[-:.TZ]/g, "").slice(0, 14);

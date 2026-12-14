@@ -53,7 +53,7 @@ expert-chat/
   chats/             # gitignored: chat history and attachments
 ```
 
-Set `EXPERT_CHAT_DATA_DIR` to keep `data/` somewhere else. The app starts with no experts; add one with the **+** button or by hand.
+Set `EXPERT_CHAT_DATA_DIR` to keep `data/` somewhere else. Experts get the current time in the time zone of the machine the app runs on; set `EXPERT_CHAT_TIME_ZONE` (e.g. `Europe/Berlin`) when that's not yours. The app starts with no experts; add one with the **+** button or by hand.
 
 The app also creates `.settings.json` the first time it needs it: the expert model you pick in the UI (defaults in `lib/models.ts`). It's gitignored, so there's nothing to set up.
 

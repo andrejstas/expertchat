@@ -83,7 +83,7 @@ lib/
   db.ts                   # the app's read/edit access to data/db.sqlite for the DB panel (rewrites db.sql after an edit)
   mailbox.ts              # the app's side of the mailbox: unread for an expert, mark read, list/delete for the user
   tasks.ts                # the app's side of the task list: the user's view, add/edit/delete, due count; merges tasks tool results for the reply card
-  sharedPrompt.ts         # what the app adds to every expert's prompt (diagrams, .ics, other experts, memory rules, time, mail); no "@/" imports
+  sharedPrompt.ts         # what the app adds to every expert's prompt (diagrams, .ics, other experts, memory rules, time, mail); TIME_ZONE (EXPERT_CHAT_TIME_ZONE, else the machine's); no "@/" imports
 
 mcp/db/server.ts          # built-in "db" MCP server (node:sqlite, run as .ts by Node's type stripping)
 mcp/db/dump.ts            # data/db.sql text dump: written after every write, restore when db.sqlite is missing

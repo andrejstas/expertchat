@@ -6,6 +6,35 @@
 import fs from "node:fs";
 import type { ChatMessage, ExpertConfig, MailMessage, MemoryFile } from "./types.ts";
 
+function resolveTimeZone(): string {
+  const configured = process.env.EXPERT_CHAT_TIME_ZONE?.trim();
+  const tz = configured || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  try {
+    new Intl.DateTimeFormat("en-GB", { timeZone: tz });
+    return tz;
+  } catch {
+    console.warn(`[time] unknown time zone "${tz}", using UTC`);
+    return "UTC";
+  }
+}
+
+export const TIME_ZONE = resolveTimeZone();
+
+// YYYY-MM-DD and HH:MM in TIME_ZONE.
+function localParts(d: Date): { date: string; time: string } {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(d);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  return { date: `${get("year")}-${get("month")}-${get("day")}`, time: `${get("hour")}:${get("minute")}` };
+}
+
 // data/shared.md: the user's own rules for every expert, read on every turn so edits
 // apply without a rebuild. Missing or empty adds nothing.
 export function readSharedRules(file: string): string {
@@ -22,7 +51,7 @@ export function formatSharedRulesSection(rules: string): string {
 
 export const DIAGRAMS_SECTION = `# Diagrams\n\nWhen a visual would clarify your answer (project timelines, decision flowcharts, sequence of steps, dependencies, simple architecture, mind maps), output a \`mermaid\` code block. The UI renders it as a diagram inline.\n\nSupported diagram kinds (use the right one for the question):\n\n- **flowchart** — branching logic, decisions, simple architecture\n  \`\`\`mermaid\n  flowchart LR\n      A[User asks] --> B{Has memory?}\n      B -->|yes| C[Read files]\n      B -->|no| D[Pure chat]\n      C --> E[Reply]\n      D --> E\n  \`\`\`\n- **gantt** — schedules, project timelines, milestones\n  \`\`\`mermaid\n  gantt\n      title Project plan\n      dateFormat YYYY-MM-DD\n      section Phase 1\n        Order kitchen :a1, 2026-05-08, 4w\n        Painting      :after a1, 2w\n      section Phase 2\n        Final cleanup :2026-06-15, 1w\n  \`\`\`\n- **sequenceDiagram** — interactions between actors / systems\n  \`\`\`mermaid\n  sequenceDiagram\n      User->>Server: send message\n      Server->>Claude: spawn -p\n      Claude-->>Server: stream tokens\n      Server-->>User: NDJSON\n  \`\`\`\n- **mindmap** — hierarchical concept breakdown\n  \`\`\`mermaid\n  mindmap\n    root((AI))\n      Models\n        Claude\n        GPT\n      Techniques\n        Prompting\n        RAG\n        Agents\n  \`\`\`\n\nRules:\n- Don't ask permission to draw — if the answer benefits from a visual, draw it.\n- Use \`flowchart LR\` (left-right) for most flowcharts; \`flowchart TD\` only when the tree is naturally vertical.\n- For dates in gantt use \`YYYY-MM-DD\`. Use today's date as the baseline if unspecified.\n- Don't replace prose entirely — pair the diagram with a 1-3 sentence summary.\n\n`;
 
-export const CALENDAR_SECTION = `# Calendar events\n\nIf the user asks for a reminder, scheduled event, follow-up, deadline, or appointment, output an iCal (\`ics\`) code block. The UI will render it with an **Add to Calendar** button that triggers macOS Calendar import.\n\nFormat:\n\n\`\`\`ics\nBEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Expert Chat//EN\nBEGIN:VEVENT\nUID:<unique-id>@expertchat\nDTSTAMP:<NOW UTC, YYYYMMDDTHHMMSSZ>\nDTSTART:<EVENT START UTC>\nDTEND:<EVENT END UTC>\nSUMMARY:<short title>\nDESCRIPTION:<longer description, escape commas with \\\\,>\nBEGIN:VALARM\nACTION:DISPLAY\nDESCRIPTION:<reminder text>\nTRIGGER:-PT15M\nEND:VALARM\nEND:VEVENT\nEND:VCALENDAR\n\`\`\`\n\nRules:\n- If you have a tool that writes to the user's calendar, follow that tool's rules instead of producing an ics block.\n- All times in UTC (\`YYYYMMDDTHHMMSSZ\`). User is in Europe/Bratislava (CET/CEST), so subtract 1h winter / 2h summer when converting from local time.\n- Always include UID, DTSTAMP, DTSTART, DTEND, SUMMARY.\n- Add VALARM with TRIGGER:-PT15M (15 min before) by default — user can adjust.\n- Don't ask permission to use this format — if the request is calendar-shaped, just produce it.`;
+export const CALENDAR_SECTION = `# Calendar events\n\nIf the user asks for a reminder, scheduled event, follow-up, deadline, or appointment, output an iCal (\`ics\`) code block. The UI will render it with an **Add to Calendar** button that triggers macOS Calendar import.\n\nFormat:\n\n\`\`\`ics\nBEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Expert Chat//EN\nBEGIN:VEVENT\nUID:<unique-id>@expertchat\nDTSTAMP:<NOW UTC, YYYYMMDDTHHMMSSZ>\nDTSTART:<EVENT START UTC>\nDTEND:<EVENT END UTC>\nSUMMARY:<short title>\nDESCRIPTION:<longer description, escape commas with \\\\,>\nBEGIN:VALARM\nACTION:DISPLAY\nDESCRIPTION:<reminder text>\nTRIGGER:-PT15M\nEND:VALARM\nEND:VEVENT\nEND:VCALENDAR\n\`\`\`\n\nRules:\n- If you have a tool that writes to the user's calendar, follow that tool's rules instead of producing an ics block.\n- All times in UTC (\`YYYYMMDDTHHMMSSZ\`). Convert from the user's local time with the UTC offset given under Current time.\n- Always include UID, DTSTAMP, DTSTART, DTEND, SUMMARY.\n- Add VALARM with TRIGGER:-PT15M (15 min before) by default — user can adjust.\n- Don't ask permission to use this format — if the request is calendar-shaped, just produce it.`;
 
 export function formatOtherExpertsSection(others: ExpertConfig[]): string {
   const lines = others.map((e) => `- **${e.name}** — ${e.description}`);
@@ -35,35 +64,14 @@ ${lines.join("\n")}`;
 
 export function formatCurrentTimeSection(): string {
   const now = new Date();
-  const tz = "Europe/Bratislava";
-
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: tz,
-    weekday: "long",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).formatToParts(now);
-  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
-  const localDate = `${get("year")}-${get("month")}-${get("day")}`;
-  const dow = get("weekday");
-  const localTime = `${get("hour")}:${get("minute")}`;
-
-  // Offset in hours from "GMT+2" / "GMT+1"
-  const offParts = new Intl.DateTimeFormat("en-US", {
-    timeZone: tz,
-    timeZoneName: "shortOffset",
-  }).formatToParts(now);
-  const offsetStr = offParts.find((p) => p.type === "timeZoneName")?.value ?? "";
-  const offsetH = parseInt(offsetStr.replace("GMT", "") || "0", 10);
-  const tzAbbrev = offsetH === 2 ? "CEST" : "CET";
-
+  const { date, time } = localParts(now);
+  const weekday = new Intl.DateTimeFormat("en-GB", { timeZone: TIME_ZONE, weekday: "long" }).format(now);
+  // "GMT+1", "GMT-3:30", or "GMT" for UTC itself.
+  const offset = new Intl.DateTimeFormat("en-US", { timeZone: TIME_ZONE, timeZoneName: "shortOffset" })
+    .formatToParts(now)
+    .find((p) => p.type === "timeZoneName")?.value.replace("GMT", "UTC") ?? "UTC";
   const utcTime = now.toISOString().slice(0, 16).replace("T", " ");
-
-  return `# Current time\n\nNow: ${localDate} ${dow} ${localTime} Europe/Bratislava (${tzAbbrev}, UTC+${offsetH}). Current UTC: ${utcTime}.`;
+  return `# Current time\n\nNow: ${date} ${weekday} ${time} ${TIME_ZONE} (${offset === "UTC" ? "UTC+0" : offset}). Current UTC: ${utcTime}.`;
 }
 
 export function formatMailItem(m: MailMessage): string {
@@ -103,21 +111,12 @@ export function formatTurn(m: ChatMessage): string {
 export function formatLocalStamp(iso: string): string {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return iso;
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/Bratislava",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).formatToParts(d);
-  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
-  return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}`;
+  const { date, time } = localParts(d);
+  return `${date} ${time}`;
 }
 
 export function formatMemorySection(memoryDir: string, inventory: MemoryFile[]): string {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localParts(new Date()).date;
   const monthFile = today.slice(0, 7) + ".md";
 
   const groups: Record<string, MemoryFile[]> = { readonly: [], editable: [], journal: [], archived: [] };

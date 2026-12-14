@@ -159,7 +159,7 @@ export default function ExpertSidebar({
 
       <label
         className="mx-3 mt-3 flex items-center gap-2.5 px-3 py-1.5 rounded-lg hover:bg-ink-900 transition-colors cursor-pointer select-none"
-        title="A soft chime when an expert with chime: true finishes a reply"
+        title="A soft chime when an expert finishes a reply"
       >
         <input
           type="checkbox"

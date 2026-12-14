@@ -60,7 +60,6 @@ export async function loadExpert(id: string): Promise<ExpertConfig> {
     description: data.description,
     model: data.model || (await getSettings()).expertModel,
     modelOverride: Boolean(data.model),
-    chime: data.chime === true,
     color: parseColor(id, data.color),
     toolServers: parseToolServers(id, data.tools),
     memoryDir,

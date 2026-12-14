@@ -24,7 +24,6 @@ interface Expert {
   description: string;
   model: string;
   modelOverride: boolean;
-  chime?: boolean;
   color?: string | null;
 }
 
@@ -374,7 +373,7 @@ export default function ChatPanel() {
   const [experts, setExperts] = useState<Expert[]>([]);
   const [expertsLoading, setExpertsLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(initialExpertId);
-  // Soft chime when an expert with `chime: true` finishes a reply; one switch turns it off for all.
+  // Soft chime when an expert finishes a reply; the switch in the sidebar turns it on or off.
   const [chimeOn, setChimeOn] = useState(true);
   const audioRef = useRef<AudioContext | null>(null);
   // Browsers only allow sound after a user gesture: create/resume the context when the user sends.
@@ -1099,7 +1098,7 @@ export default function ChatPanel() {
 
       // Persist assistant message (text only — activity is live-only, not persisted).
       if (acc || changes || tasks) await persistMessage(expertId, chatId, { role: "assistant", content: acc, changes, mail, tasks });
-      if (acc && chimeOn && expertById(expertId)?.chime) playChime();
+      if (acc && chimeOn) playChime();
       // Refresh chat list (for updated title / timestamp).
       setChatsRefresh((k) => k + 1);
       setMailTick((k) => k + 1);
@@ -1334,7 +1333,7 @@ export default function ChatPanel() {
       });
 
       if (acc || changes || tasks) await persistMessage(expertId, currentChatId, { role: "assistant", content: acc, changes, mail, tasks });
-      if (acc && chimeOn && expertById(expertId)?.chime) playChime();
+      if (acc && chimeOn) playChime();
       setChatsRefresh((k) => k + 1);
       setMailTick((k) => k + 1);
       if (tasks) setTasksTick((k) => k + 1);

@@ -12,18 +12,18 @@ No API key and no per-token bill: it runs on the [Claude Code](https://docs.clau
 
 - **Experts that remember.** Each expert has its own memory folder: stable facts, current state and a running journal. It reads freely and writes rarely, only when you decide something or ask it to.
 - **You see every change.** When an expert updates its memory, the reply shows a diff of exactly what it wrote. No silent edits.
+- **Experts that use your tools.** Give an expert any [MCP](https://modelcontextprotocol.io) server: your own scripts, your calendar, a local app. Each expert gets only the tools you list for it.
+- **A team, not a pile of chats.** Experts pass each other messages when you ask (Job Hunter tells the FIRE Advisor about a salary offer), share one task list with you, and keep structured records in their own tables.
+- **On your phone too.** The layout fits a phone screen, and over [Tailscale](https://tailscale.com) your experts go wherever you go (see [On your phone](#on-your-phone)).
 - **New expert in a minute.** Click **+**, describe what you need in two sentences, and Claude drafts the expert for you to review.
 - **Fast, even in long chats.** Follow-ups resume the CLI session, so the history comes from the prompt cache instead of being re-sent.
-- **One task list for the whole team.** Any expert adds tasks when you ask; you tick them off, add and edit them yourself in the Tasks view, sorted by what's overdue, due today and high priority.
-- **Archive old chats.** The archive button in a chat's header takes it out of the sidebar list; the archive next to "+" lists them, and writing to one brings it back.
-- **Don't wait, queue.** Send up to 3 more messages while a reply is still streaming.
 - **More than text.** Mermaid diagrams, "Add to calendar" cards, and images, PDFs and text files via drag and drop.
 - **Nothing hidden.** Thinking and tool calls stream live in a collapsible strip above each reply.
-- **The everyday basics.** Multiple chats per expert, ⌘K search across all of them, edit-and-resend, regenerate, per-chat effort, and per-expert model.
+- **The everyday basics.** Multiple chats per expert, ⌘K search across all of them, an archive for old chats, edit-and-resend, regenerate, up to 3 messages queued while a reply streams, per-chat effort, and per-expert model.
 
 ## Requirements
 
-- Node.js 20+
+- Node.js 22.18+ (the built-in tools run TypeScript directly and use `node:sqlite`)
 - The `claude` CLI, installed and logged in with a Pro/Max subscription (`claude auth login`). `ANTHROPIC_API_KEY` is ignored on purpose, so the CLI always uses the subscription.
 
 ## Setup
@@ -74,32 +74,54 @@ You are ...
 
 For memory, create `data/memory/my-expert/` with `readonly/`, `editable/` and `journal/` subfolders. [`docs/creating-experts.md`](docs/creating-experts.md) is the full guide: naming, prompt structure, memory layout and a test checklist.
 
-## Giving experts your tools (MCP)
+## Built-in tools
 
-Experts can use any [MCP](https://modelcontextprotocol.io) server: your own scripts, local apps, remote services. Nothing is wired in by default, and without `data/mcp.json` experts work as before.
+Four tools ship with the app. Every expert has `mail` and `tasks`; an expert gets `db` or `experts` by listing it in its frontmatter (`tools: [db]`).
+
+**Mailbox (`mail`).** When you ask (or approve its draft), an expert sends a message to one or more other experts, e.g. Job Hunter tells the FIRE Advisor about a salary offer. The recipient gets it with your next message in its chat, takes it into account, and the message shows as a small card above its reply. Experts don't wake each other up: a message waits until you talk to the recipient. A badge next to an expert shows unread mail; the envelope next to Search opens all messages (who sent what to whom, who has read it), and only you can delete them.
+
+**Tasks (`tasks`).** One task list for you and every expert. An expert adds or changes a task when you ask or approve it (e.g. Job Hunter adds "send the CV by Friday"), and a small card under its reply shows what changed. The checkbox button next to the mailbox opens the list: overdue, today, high priority, the rest, and what you finished in the last week. Tick a task off (with Undo), add one by hand, or click it to edit the title, notes, status, priority, due date or estimate. The badge counts what's due today or overdue. Experts can't delete tasks; you can, in the list.
+
+**Database (`db`).** An expert keeps structured records (contacts, measurements, a reading list…) in its own tables. It designs the tables itself, but always shows you the structure first (columns, types, allowed values) and creates or changes a table only after you approve it. Tables are private to that expert until you ask it to share one: other experts can then read it, or read it and add records, changing only the ones they added. Experts reach tables only through the tool, never with raw SQL. You can see an expert's own tables under **DB** in the right panel (100 records per page) and edit a record by clicking it.
+
+The tables, the mailbox and the tasks all live in `data/db.sqlite`. After every change the app rewrites `data/db.sql`, a plain-text copy of the whole database (one line per record), so it fits your data repo with readable diffs. Commit `db.sql` and ignore `db.sqlite*`: when `db.sqlite` is missing, for example after cloning `data/` on another machine, it's rebuilt from `db.sql` automatically.
+
+**Expert review (`experts`).** For an auditor expert (e.g. *Expert Auditor*): it reads every expert's prompt, its memory, the guide in `docs/creating-experts.md` and the rules the app adds to every prompt, looks for contradictions, duplicates and inconsistencies, and proposes concrete edits. After you approve one, it changes the other expert's prompt text or description (never its own, never tools or model), or your shared rules; the diff shows under its reply.
+
+## Your own tools (MCP)
+
+Experts can use any [MCP](https://modelcontextprotocol.io) server: your own scripts, local apps, remote services. Nothing is wired in by default, and without `data/mcp.json` experts have only the built-in tools.
 
 1. List your servers in `data/mcp.json`, in the same format as Claude Code's `.mcp.json` (see [`mcp.example.json`](mcp.example.json)). Use absolute paths.
 2. Give an expert the servers it should use, by name, in its frontmatter: `tools: [my-tools]`. Each expert gets only what it lists.
 
 Changes apply from the next message, no restart. Local (stdio) servers get the calling expert's id in the `EXPERT_CHAT_EXPERT_ID` environment variable.
 
-One tool ships with the app: **`db`**. With `tools: [db]` an expert keeps structured records (tasks, contacts, measurements…) in its own tables in `data/db.sqlite`. It designs the tables itself, but always shows you the structure first (columns, types, allowed values) and creates or changes a table only after you approve it. Tables are private to that expert until you ask it to share one: other experts can then read it, or read it and add records (e.g. every expert can add tasks to the organizer's `tasks`, but change only the ones it added). Experts reach tables only through the tool, never with raw SQL. You can see an expert's own tables under **DB** in the right panel (100 records per page) and edit a record by clicking it.
+## Shared rules
 
-Every expert also has a **mailbox** (the built-in `mail` tool, no setup): when you ask (or approve its draft), an expert sends a message to one or more other experts, e.g. Job Hunter tells the FIRE Advisor about a salary offer. The recipient gets it with your next message in its chat, takes it into account, and the message shows as a small card above its reply. Experts don't wake each other up: a message waits until you talk to the recipient. A badge next to an expert shows unread mail; the envelope next to Search opens all messages (who sent what to whom, who has read it), and only you can delete them.
+Rules you want every expert to follow (tone, language, how to write dates…) go in `data/shared.md`. The app adds them to every expert's prompt, right after its own (which wins where they differ), on every message, so an edit applies without a restart. No file, nothing added.
 
-The other built-in tool, **`experts`**, is for an auditor expert (e.g. *Expert Auditor*): it reads every expert's prompt, its memory, the guide in `docs/creating-experts.md` and the rules the app adds to every prompt, looks for contradictions, duplicates and inconsistencies, and proposes concrete edits. After you approve one, it changes the other expert's prompt text or description (never its own, never tools or model), or your shared rules; the diff shows under its reply.
+## On your phone
 
-**Tasks** are built in too (the `tasks` tool, no setup): one task list for you and every expert. An expert adds or changes a task when you ask or approve it (e.g. Job Hunter adds "send the CV by Friday"), and a small card under its reply shows what changed. The checkbox button next to the mailbox opens the list: overdue, today, high priority, the rest, and what you finished in the last week. Tick a task off (with Undo), add one by hand, or click it to edit the title, notes, status, priority, due date or estimate. The badge counts what's due today or overdue. Experts can't delete tasks; you can, in the list. Tasks are stored in `data/db.sqlite` and `db.sql`, next to the mailbox.
+On a phone the sidebar opens as a drawer, the memory panel covers the chat, and Enter on the touch keyboard adds a new line (send with the button). In Safari, **Add to Home Screen** opens it like an app.
 
-**Shared rules.** Rules you want every expert to follow (tone, language, how to write dates…) go in `data/shared.md`. The app adds them to every expert's prompt, right after its own (which wins where they differ), on every message, so an edit applies without a restart. No file, nothing added.
+The easiest way to reach it is [Tailscale](https://tailscale.com) on both devices. On the computer that runs the app:
 
-After every change the tool rewrites `data/db.sql`, a plain-text copy of the whole database (one line per record), so it fits your data repo with readable diffs. Commit `db.sql` and ignore `db.sqlite*`: when `db.sqlite` is missing, for example after cloning `data/` on another machine, it's rebuilt from `db.sql` automatically.
+```bash
+tailscale serve --bg 3000
+```
+
+Then open `https://<machine>.<tailnet>.ts.net` on the phone. Any other private network works too.
+
+The app has no login: anyone who can reach it can read and use your experts. Keep it on your private network, never on the public internet (so no `tailscale funnel`).
 
 ## Security
 
 Experts run `claude` with `--permission-mode bypassPermissions` and only the tools the app grants: `WebFetch` and `WebSearch` always, plus `Read`/`Edit`/`Write` when the expert has memory or the chat has attachments. There is no shell tool, and MCP servers from your claude.ai account are disabled: an expert gets only the MCP servers its `tools:` names from `data/mcp.json`, and can call all of their tools without asking.
 
 The memory folder is where experts are told to work, not a sandbox: `Read`/`Edit`/`Write` can reach any file the server process can, and web fetches can reach any URL. Run it in a VM or container that only holds what the experts may see.
+
+The app itself has no login, so never expose it to the internet; reach it from other devices only over a private network (see [On your phone](#on-your-phone)).
 
 ## Docs
 

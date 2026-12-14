@@ -11,6 +11,7 @@ import SearchPalette from "./SearchPalette";
 import { expertColor, expertColorClasses, type ExpertColor } from "@/lib/expertColor";
 import EditExpertDialog from "./EditExpertDialog";
 import HomeView from "./HomeView";
+import { useSwipeToClose } from "./useSwipeToClose";
 import { ExpertColorsProvider } from "./ExpertColors";
 import { ExpertAvatar } from "./ExpertAvatar";
 import ModelPill from "./ModelPill";
@@ -413,6 +414,7 @@ export default function ChatPanel() {
   const [memoryOpen, setMemoryOpen] = useState(true);
   // Phone width: the sidebar is a drawer, the memory panel covers the chat (so it starts closed).
   const [navOpen, setNavOpen] = useState(false);
+  const drawerRef = useSwipeToClose<HTMLDivElement>(navOpen, () => setNavOpen(false));
   const [touch, setTouch] = useState(false);
   useEffect(() => {
     if (window.matchMedia("(max-width: 767px)").matches) setMemoryOpen(false);
@@ -1543,7 +1545,7 @@ export default function ChatPanel() {
   return (
     <ExpertColorsProvider value={assignedColors}>
       <div className="flex h-dvh">
-        <div className={`${navOpen ? "fixed inset-0 z-40 flex" : "hidden"} md:static md:z-auto md:flex`}>
+        <div ref={drawerRef} className={`${navOpen ? "fixed inset-0 z-40 flex touch-pan-y" : "hidden"} md:static md:z-auto md:flex md:touch-auto`}>
           <ExpertSidebar
             experts={experts}
             expertsLoading={expertsLoading}

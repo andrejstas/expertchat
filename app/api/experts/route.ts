@@ -7,7 +7,7 @@ export async function GET() {
   try {
     const experts = await listExperts();
     return NextResponse.json(
-      experts.map(({ id, name, description, model, modelOverride, chime }) => ({ id, name, description, model, modelOverride, chime })),
+      experts.map(({ id, name, description, model, modelOverride, chime, color }) => ({ id, name, description, model, modelOverride, chime, color })),
     );
   } catch (err) {
     return NextResponse.json({ error: (err as Error).message }, { status: 500 });

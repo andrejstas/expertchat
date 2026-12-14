@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { expertColorClasses, expertInitials } from "@/lib/expertColor";
+import { expertInitials } from "@/lib/expertColor";
+import { useExpertColors } from "./ExpertColors";
 
 const DICEBEAR_STYLE = "lorelei";
 
@@ -17,7 +18,7 @@ export function ExpertAvatar({
   textSizeClass?: string;
 }) {
   const [errored, setErrored] = useState(false);
-  const colors = expertColorClasses(id);
+  const colors = useExpertColors()(id);
   const url = `https://api.dicebear.com/9.x/${DICEBEAR_STYLE}/svg?seed=${encodeURIComponent(id)}`;
 
   if (errored) {
@@ -31,7 +32,7 @@ export function ExpertAvatar({
   }
 
   return (
-    <div className={`${className} ${colors.soft} overflow-hidden`}>
+    <div className={`${className} ${colors.avatar} overflow-hidden`}>
       <img
         src={url}
         alt={name}

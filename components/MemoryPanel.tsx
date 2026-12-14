@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { expertColorClasses } from "@/lib/expertColor";
+import { useExpertColors } from "./ExpertColors";
 import { highlight } from "./highlight";
 import DbView from "./DbView";
 
@@ -70,7 +70,7 @@ export default function MemoryPanel({
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<Map<string, string> | null>(null);
   const [mode, setMode] = useState<"memory" | "db">("memory");
-  const colors = expertColorClasses(expertId);
+  const colors = useExpertColors()(expertId);
   const q = query.trim();
 
   useEffect(() => {

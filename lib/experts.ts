@@ -3,6 +3,7 @@ import path from "node:path";
 import matter from "gray-matter";
 import { getSettings } from "./settings";
 import { isValidExpertId } from "./expertId";
+import { PALETTE, expertColor, isExpertColor } from "./expertColor";
 import { EXPERTS_DIR, MEMORY_DIR } from "./dataDir";
 import type { ExpertConfig, MemoryCategory, MemoryFile } from "./types";
 
@@ -13,6 +14,12 @@ export async function listExperts(): Promise<ExpertConfig[]> {
   const files = entries.filter((f) => f.endsWith(".md") && f !== "README.md");
   const experts = await Promise.all(files.map((f) => loadExpert(f.replace(/\.md$/, ""))));
   return experts;
+}
+
+function parseColor(id: string, value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (!isExpertColor(value)) throw new Error(`Expert "${id}": \`color\` must be one of ${PALETTE.join(", ")}.`);
+  return value;
 }
 
 function parseToolServers(id: string, value: unknown): string[] {
@@ -54,6 +61,7 @@ export async function loadExpert(id: string): Promise<ExpertConfig> {
     model: data.model || (await getSettings()).expertModel,
     modelOverride: Boolean(data.model),
     chime: data.chime === true,
+    color: parseColor(id, data.color),
     toolServers: parseToolServers(id, data.tools),
     memoryDir,
     systemPrompt: content.trim(),
@@ -166,9 +174,13 @@ export async function createExpert(opts: {
   withMemory: boolean;
 }): Promise<void> {
   if (!isValidExpertId(opts.id)) throw new Error("invalid expert id");
+  // A colour no other expert has (the least used one once all are taken), kept in the file.
+  const used = (await listExperts().catch(() => [])).map((e) => expertColor(e.id, e.color));
+  const color = [...PALETTE].sort((a, b) => used.filter((c) => c === a).length - used.filter((c) => c === b).length)[0];
   const file = matter.stringify(`\n${opts.systemPrompt.trim()}\n`, {
     name: opts.name,
     description: opts.description,
+    color,
   }, { lineWidth: -1 } as any);
   await fs.mkdir(EXPERTS_DIR, { recursive: true });
   // "wx" fails if the file exists, so an existing expert is never overwritten.

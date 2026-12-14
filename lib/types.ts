@@ -8,6 +8,8 @@ export interface ExpertConfig {
   modelOverride: boolean;
   /** Frontmatter `chime: true`: a soft sound when this expert finishes a reply. */
   chime: boolean;
+  /** Frontmatter `color:`, one of PALETTE in lib/expertColor.ts; else derived from the id. */
+  color: string | null;
   /** Frontmatter `tools: [...]`: names of MCP servers from data/mcp.json this expert may use. */
   toolServers: string[];
   memoryDir: string | null;

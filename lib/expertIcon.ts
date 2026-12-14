@@ -9,14 +9,18 @@ const GRADIENTS: Record<ReturnType<typeof expertColor>, [string, string]> = {
   orange: ["#fb923c", "#ea580c"],
   teal: ["#2dd4bf", "#0d9488"],
   fuchsia: ["#e879f9", "#c026d3"],
+  lime: ["#a3e635", "#65a30d"],
+  cyan: ["#22d3ee", "#0891b2"],
+  blue: ["#60a5fa", "#2563eb"],
+  pink: ["#f472b6", "#db2777"],
 };
 
 function escapeXml(s: string): string {
   return s.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
-export function expertIconSvg(id: string, name: string): string {
-  const [from, to] = GRADIENTS[expertColor(id)];
+export function expertIconSvg(id: string, name: string, color?: string | null): string {
+  const [from, to] = GRADIENTS[expertColor(id, color)];
   const initials = escapeXml(expertInitials(name));
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
   <defs>

@@ -4,7 +4,8 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
 import { isValidElement } from "react";
-import { expertColorClasses } from "@/lib/expertColor";
+import type { ColorClasses } from "@/lib/expertColor";
+import { useExpertColors } from "./ExpertColors";
 import { ExpertAvatar } from "./ExpertAvatar";
 import MessageActivity, { type Activity, toolLabel } from "./MessageActivity";
 import LiveStatus, { type LiveState } from "./LiveStatus";
@@ -72,7 +73,8 @@ function MessageBase({
   onRegenerate?: () => void;
 }) {
   const isUser = role === "user";
-  const colors = !isUser && expertId ? expertColorClasses(expertId) : null;
+  const colorsOf = useExpertColors();
+  const colors = !isUser && expertId ? colorsOf(expertId) : null;
   const isThinking = !isUser && content === "" && (!toolEvents || toolEvents.length === 0);
 
   return (
@@ -240,7 +242,7 @@ function ThinkingDots() {
   );
 }
 
-function ToolChip({ event, colors }: { event: ToolEvent; colors: ReturnType<typeof expertColorClasses> | null }) {
+function ToolChip({ event, colors }: { event: ToolEvent; colors: ColorClasses | null }) {
   const target = describeToolTarget(event);
   const verb = toolVerb(event.name);
   return (

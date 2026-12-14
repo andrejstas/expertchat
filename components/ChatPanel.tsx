@@ -9,6 +9,7 @@ import type { LiveState, Stage } from "./LiveStatus";
 import MemoryPanel from "./MemoryPanel";
 import SearchPalette from "./SearchPalette";
 import { expertColorClasses } from "@/lib/expertColor";
+import { ExpertColorsProvider } from "./ExpertColors";
 import { ExpertAvatar } from "./ExpertAvatar";
 import ModelPill from "./ModelPill";
 import NewExpertDialog from "./NewExpertDialog";
@@ -24,6 +25,7 @@ interface Expert {
   model: string;
   modelOverride: boolean;
   chime?: boolean;
+  color?: string | null;
 }
 
 export interface AttachmentRef {
@@ -1494,7 +1496,8 @@ export default function ChatPanel() {
   }
 
   const activeExpert = expertById(selectedId);
-  const activeColors = activeExpert ? expertColorClasses(activeExpert.id) : null;
+  const activeColors = activeExpert ? expertColorClasses(activeExpert.id, activeExpert.color) : null;
+  const assignedColors = Object.fromEntries(experts.map((e) => [e.id, e.color ?? null]));
   const memoryHostExpert = expertById(selectedId);
 
   const tokenCount = estimateTokens(messages);
@@ -1503,350 +1506,352 @@ export default function ChatPanel() {
   const menuButton = <MenuButton onClick={() => setNavOpen(true)} dot={mailSummary.newCount > 0 || tasksDue > 0} />;
 
   return (
-    <div className="flex h-dvh">
-      <div className={`${navOpen ? "fixed inset-0 z-40 flex" : "hidden"} md:static md:z-auto md:flex`}>
-        <ExpertSidebar
-          experts={experts}
-          expertsLoading={expertsLoading}
-          selectedId={selectedId}
-          onSelect={(id) => { setNavOpen(false); closeSideViews(); router.push(buildPath(id, null)); }}
-          chime={chimeOn}
-          onToggleChime={toggleChime}
-          onNewExpert={() => { setNavOpen(false); setNewExpertOpen(true); }}
-          chats={chats}
-          currentChatId={currentChatId}
-          onSelectChat={(chatId) => { setNavOpen(false); closeSideViews(); if (selectedId) router.push(buildPath(selectedId, chatId)); }}
-          onNewChat={() => { setNavOpen(false); closeSideViews(); if (selectedId) void startNewChat(selectedId, "push"); }}
-          onDeleteChat={deleteChatAction}
-          onRenameChat={renameChatAction}
-          onSearch={() => { setNavOpen(false); setSearchOpen(true); }}
-          mailOpen={mailOpen}
-          mailNew={mailSummary.newCount}
-          mailUnread={mailSummary.unread}
-          onToggleMail={() => { setNavOpen(false); setMailboxOpen(!mailOpen); }}
-          tasksOpen={tasksOpen}
-          tasksDue={tasksDue}
-          onToggleTasks={() => { setNavOpen(false); setTaskListOpen(!tasksOpen); }}
-          archiveOpen={archiveOpen}
-          onToggleArchive={() => { setNavOpen(false); setArchiveListOpen(!archiveOpen); }}
-          onClose={() => setNavOpen(false)}
-        />
-        <div className="flex-1 bg-black/50 backdrop-blur-[1px] md:hidden" onClick={() => setNavOpen(false)} aria-hidden />
-      </div>
+    <ExpertColorsProvider value={assignedColors}>
+      <div className="flex h-dvh">
+        <div className={`${navOpen ? "fixed inset-0 z-40 flex" : "hidden"} md:static md:z-auto md:flex`}>
+          <ExpertSidebar
+            experts={experts}
+            expertsLoading={expertsLoading}
+            selectedId={selectedId}
+            onSelect={(id) => { setNavOpen(false); closeSideViews(); router.push(buildPath(id, null)); }}
+            chime={chimeOn}
+            onToggleChime={toggleChime}
+            onNewExpert={() => { setNavOpen(false); setNewExpertOpen(true); }}
+            chats={chats}
+            currentChatId={currentChatId}
+            onSelectChat={(chatId) => { setNavOpen(false); closeSideViews(); if (selectedId) router.push(buildPath(selectedId, chatId)); }}
+            onNewChat={() => { setNavOpen(false); closeSideViews(); if (selectedId) void startNewChat(selectedId, "push"); }}
+            onDeleteChat={deleteChatAction}
+            onRenameChat={renameChatAction}
+            onSearch={() => { setNavOpen(false); setSearchOpen(true); }}
+            mailOpen={mailOpen}
+            mailNew={mailSummary.newCount}
+            mailUnread={mailSummary.unread}
+            onToggleMail={() => { setNavOpen(false); setMailboxOpen(!mailOpen); }}
+            tasksOpen={tasksOpen}
+            tasksDue={tasksDue}
+            onToggleTasks={() => { setNavOpen(false); setTaskListOpen(!tasksOpen); }}
+            archiveOpen={archiveOpen}
+            onToggleArchive={() => { setNavOpen(false); setArchiveListOpen(!archiveOpen); }}
+            onClose={() => setNavOpen(false)}
+          />
+          <div className="flex-1 bg-black/50 backdrop-blur-[1px] md:hidden" onClick={() => setNavOpen(false)} aria-hidden />
+        </div>
 
-      {mailOpen ? (
-        <MailView refreshKey={mailTick} onClose={() => setMailboxOpen(false)} onChanged={() => setMailTick((k) => k + 1)} menu={menuButton} />
-      ) : tasksOpen ? (
-        <TasksView refreshKey={tasksTick} onClose={() => setTaskListOpen(false)} onChanged={() => setTasksTick((k) => k + 1)} menu={menuButton} />
-      ) : archiveOpen && activeExpert ? (
-        <ArchiveView
-          expertName={activeExpert.name}
-          chats={chats}
-          onOpen={(chatId) => router.push(buildPath(activeExpert.id, chatId))}
-          onRestore={(chatId) => void archiveChatAction(chatId, false)}
-          onClose={() => setArchiveListOpen(false)}
-          menu={menuButton}
-        />
-      ) : (
+        {mailOpen ? (
+          <MailView refreshKey={mailTick} onClose={() => setMailboxOpen(false)} onChanged={() => setMailTick((k) => k + 1)} menu={menuButton} />
+        ) : tasksOpen ? (
+          <TasksView refreshKey={tasksTick} onClose={() => setTaskListOpen(false)} onChanged={() => setTasksTick((k) => k + 1)} menu={menuButton} />
+        ) : archiveOpen && activeExpert ? (
+          <ArchiveView
+            expertName={activeExpert.name}
+            chats={chats}
+            onOpen={(chatId) => router.push(buildPath(activeExpert.id, chatId))}
+            onRestore={(chatId) => void archiveChatAction(chatId, false)}
+            onClose={() => setArchiveListOpen(false)}
+            menu={menuButton}
+          />
+        ) : (
 
-      <main className="flex-1 flex flex-col min-w-0 chat-surface">
-        <header className="border-b border-blend px-3 md:px-6 h-14 md:h-16 flex items-center gap-2.5 md:gap-3">
-          {menuButton}
-          {activeExpert && activeColors ? (
-            <>
-              <ExpertAvatar
-                id={activeExpert.id}
-                name={activeExpert.name}
-                className="shrink-0 w-8 h-8 md:w-9 md:h-9 rounded-lg shadow-elev-1"
-                textSizeClass="text-[11.5px]"
-              />
-              <div className="min-w-0 text-[15px] leading-tight">
-                <div className="font-medium text-ink-100 truncate">{activeExpert.name}</div>
-                <div className="hidden md:block text-[11px] text-ink-500 mt-0.5">
-                  Talking to expert
+        <main className="flex-1 flex flex-col min-w-0 chat-surface">
+          <header className="border-b border-blend px-3 md:px-6 h-14 md:h-16 flex items-center gap-2.5 md:gap-3">
+            {menuButton}
+            {activeExpert && activeColors ? (
+              <>
+                <ExpertAvatar
+                  id={activeExpert.id}
+                  name={activeExpert.name}
+                  className="shrink-0 w-8 h-8 md:w-9 md:h-9 rounded-lg shadow-elev-1"
+                  textSizeClass="text-[11.5px]"
+                />
+                <div className="min-w-0 text-[15px] leading-tight">
+                  <div className="font-medium text-ink-100 truncate">{activeExpert.name}</div>
+                  <div className="hidden md:block text-[11px] text-ink-500 mt-0.5">
+                    Talking to expert
+                  </div>
                 </div>
-              </div>
-              <div className="ml-auto flex items-center gap-1.5 md:gap-2">
-                {currentChat && (
+                <div className="ml-auto flex items-center gap-1.5 md:gap-2">
+                  {currentChat && (
+                    <button
+                      onClick={() => void archiveChatAction(currentChat.id, !currentChat.archivedAt)}
+                      disabled={busy}
+                      aria-pressed={!!currentChat.archivedAt}
+                      className={`p-1.5 rounded-md transition disabled:opacity-50 ${
+                        currentChat.archivedAt
+                          ? "bg-accent-500/15 text-accent-300"
+                          : "text-ink-400 hover:text-ink-100 hover:bg-ink-900"
+                      }`}
+                      title={currentChat.archivedAt ? "Archived · click to restore it to the list" : "Archive this chat"}
+                      aria-label={currentChat.archivedAt ? "Restore chat" : "Archive chat"}
+                    >
+                      <ArchiveIcon size={15} />
+                    </button>
+                  )}
+                  <EffortPill effort={currentEffort} onChange={changeEffort} disabled={busy} />
+                  <div className="hidden md:block">
+                    <ModelPill
+                      model={activeExpert.model}
+                      onChange={activeExpert.modelOverride ? undefined : changeExpertModel}
+                      heading="Model for all experts"
+                      disabled={busy}
+                    />
+                  </div>
                   <button
-                    onClick={() => void archiveChatAction(currentChat.id, !currentChat.archivedAt)}
-                    disabled={busy}
-                    aria-pressed={!!currentChat.archivedAt}
-                    className={`p-1.5 rounded-md transition disabled:opacity-50 ${
-                      currentChat.archivedAt
+                    onClick={() => setMemoryOpen((v) => !v)}
+                    className={`p-1.5 rounded-md transition ${
+                      memoryOpen
                         ? "bg-accent-500/15 text-accent-300"
                         : "text-ink-400 hover:text-ink-100 hover:bg-ink-900"
                     }`}
-                    title={currentChat.archivedAt ? "Archived · click to restore it to the list" : "Archive this chat"}
-                    aria-label={currentChat.archivedAt ? "Restore chat" : "Archive chat"}
+                    aria-label="Toggle memory panel"
+                    title={memoryOpen ? "Hide memory" : "Show memory"}
                   >
-                    <ArchiveIcon size={15} />
+                    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M3 2h7l3 3v9H3V2z" />
+                      <path d="M10 2v4h3" />
+                      <path d="M5.5 8.5h5M5.5 11h5" />
+                    </svg>
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="text-sm text-ink-400">
+                No expert selected
+              </div>
+            )}
+          </header>
+
+          <div ref={scrollRef} className="flex-1 overflow-y-auto px-3 md:px-6 py-4 md:py-6">
+            <div className="max-w-3xl mx-auto">
+              {messages.length === 0 && activeExpert && activeColors && (
+                <div className="text-center mt-10 md:mt-20 animate-fade-up">
+                  <div className="relative inline-block mb-6">
+                    <ExpertAvatar
+                      id={activeExpert.id}
+                      name={activeExpert.name}
+                      className="w-16 h-16 rounded-2xl shadow-elev-3 ring-4 ring-white/[0.04]"
+                      textSizeClass="text-[15px]"
+                    />
+                    <span className={`absolute inset-0 rounded-2xl ${activeColors.bg} opacity-25 blur-xl -z-10`} />
+                  </div>
+                  <h2 className="text-[22px] font-semibold tracking-tight text-ink-100 mb-2">
+                    {activeExpert.name}
+                  </h2>
+                  <p className="text-ink-400 text-[13.5px] max-w-md mx-auto leading-relaxed">
+                    {activeExpert.description}
+                  </p>
+                  <div className="mt-7 hidden md:inline-flex items-center gap-1.5 text-[11px] text-ink-500 px-3 py-1.5 rounded-full bg-ink-900 border border-blend">
+                    <kbd className="font-mono text-[10px] text-ink-300">↵</kbd>
+                    <span>send</span>
+                    <span className="text-ink-700">·</span>
+                    <kbd className="font-mono text-[10px] text-ink-300">⇧↵</kbd>
+                    <span>new line</span>
+                    <span className="text-ink-700">·</span>
+                    <kbd className="font-mono text-[10px] text-ink-300">↑↓</kbd>
+                    <span>history</span>
+                  </div>
+                </div>
+              )}
+              {messages.map((m, i) => (
+                <Message
+                  key={i}
+                  role={m.role}
+                  content={m.content}
+                  expertId={m.expertId}
+                  expertName={
+                    m.role === "assistant" ? expertById(m.expertId ?? null)?.name : undefined
+                  }
+                  toolEvents={m.toolEvents}
+                  activity={m.activity}
+                  live={m.live}
+                  attachments={m.attachments}
+                  changes={m.changes}
+                  mail={m.mail}
+                  tasks={m.tasks}
+                  editable={m.role === "user" && !busy}
+                  isEditing={editingIndex === i}
+                  editDraft={editingIndex === i ? editDraft : ""}
+                  onStartEdit={() => startEdit(i)}
+                  onCancelEdit={cancelEdit}
+                  onSaveEdit={saveEdit}
+                  onEditDraftChange={setEditDraft}
+                  onRegenerate={() => regenerateAt(i)}
+                />
+              ))}
+              {currentChat?.archivedAt && !busy && (
+                <div className="flex items-center gap-3 mt-2 mb-1 text-[11px] uppercase tracking-wider text-ink-500 font-semibold">
+                  <span className="flex-1 h-px bg-ink-850" />
+                  <span className="flex items-center gap-1.5" title="Not in the sidebar list. Writing a message brings it back.">
+                    <ArchiveIcon size={12} />
+                    Archived
+                  </span>
+                  <span className="flex-1 h-px bg-ink-850" />
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div
+            className={`border-t border-blend px-3 md:px-6 pt-3 pb-2 md:py-5 transition-colors ${dragOver ? "bg-accent-500/5" : ""}`}
+            onDragOver={(e) => {
+              if (!Array.from(e.dataTransfer.types).includes("Files")) return;
+              e.preventDefault();
+              setDragOver(true);
+            }}
+            onDragLeave={(e) => {
+              // Only un-highlight when leaving the wrapper (not entering a child)
+              if (e.currentTarget === e.target) setDragOver(false);
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragOver(false);
+              if (e.dataTransfer.files.length > 0) addFiles(e.dataTransfer.files);
+            }}
+          >
+            <div className="max-w-3xl mx-auto">
+              {queue.length > 0 && (
+                <div className="mb-2 rounded-xl border border-ink-800 bg-ink-925 overflow-hidden">
+                  <div className="px-3 py-1 text-[10.5px] uppercase tracking-wider text-ink-400 font-semibold border-b border-ink-850">
+                    Queued · sent after the reply
+                  </div>
+                  {queue.map((q, i) => (
+                    <div key={q.id} className="flex items-center gap-2 px-3 py-1.5 border-b border-ink-850 last:border-b-0">
+                      <span className="text-[11px] font-mono text-ink-500 shrink-0">{i + 1}</span>
+                      <span className="text-[12.5px] text-ink-200 truncate flex-1">
+                        {q.text || <span className="text-ink-500">(attachments only)</span>}
+                      </span>
+                      {q.files.length > 0 && (
+                        <span className="text-[11px] text-ink-500 shrink-0">
+                          {q.files.length} {q.files.length === 1 ? "file" : "files"}
+                        </span>
+                      )}
+                      <button
+                        onClick={() => removeQueued(q.id)}
+                        className="shrink-0 w-5 h-5 rounded text-ink-500 hover:text-ink-100 hover:bg-ink-850 flex items-center justify-center transition"
+                        title="Remove from queue"
+                        aria-label="Remove from queue"
+                      >
+                        <svg width="9" height="9" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+                          <path d="M3 3l10 10M13 3L3 13" />
+                        </svg>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {pending.length > 0 && (
+                <div className="mb-2 flex flex-wrap gap-2">
+                  {pending.map((p) => (
+                    <PendingChip key={p.id} pending={p} onRemove={() => removePending(p.id)} />
+                  ))}
+                </div>
+              )}
+              {dragOver && pending.length === 0 && (
+                <div className="mb-2 text-center text-[12px] text-accent-300 font-mono py-3 rounded-lg border-2 border-dashed border-accent-500/40 bg-accent-500/5">
+                  Drop files to attach (PNG / JPG / WebP / GIF / PDF / TXT, max 5 MB each)
+                </div>
+              )}
+              <div className="relative flex items-end gap-2 bg-ink-900 border border-ink-800 rounded-2xl px-3.5 py-2.5 focus-within:border-accent-500/50 focus-within:ring-4 focus-within:ring-accent-500/10 shadow-elev-3 transition-all duration-200">
+                <textarea
+                  ref={inputRef}
+                  value={input}
+                  onChange={(e) => {
+                    setInput(e.target.value);
+                    if (historyIndex !== -1) {
+                      // user is typing → "commit" the recalled msg as new draft
+                      setHistoryIndex(-1);
+                      draftRef.current = e.target.value;
+                    }
+                  }}
+                  onKeyDown={handleKeyDown}
+                  placeholder={touch ? "Type a message…" : "Type a message…  (↑↓ to recall, ⇧↵ for newline)"}
+                  className="flex-1 bg-transparent text-[14px] text-ink-100 resize-none focus:outline-none placeholder:text-ink-500 py-1.5 max-h-48 leading-relaxed"
+                  rows={2}
+                />
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  multiple
+                  accept="image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif,.heic,.heif,application/pdf,text/plain,text/markdown,.md,.markdown,.txt"
+                  className="hidden"
+                  onChange={(e) => {
+                    if (e.target.files) addFiles(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+                <button
+                  onClick={() => fileInputRef.current?.click()}
+                  className="shrink-0 w-9 h-9 rounded-xl text-ink-400 hover:text-ink-100 hover:bg-ink-850 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center transition"
+                  title="Attach file"
+                  aria-label="Attach file"
+                >
+                  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <path d="M11.5 6.5L6 12a3 3 0 0 1-4-4l5-5a2 2 0 0 1 3 3l-5 5a1 1 0 0 1-1.5-1.5L8 5.5" />
+                  </svg>
+                </button>
+                {busy && (
+                  <button
+                    onClick={stopGeneration}
+                    className="shrink-0 w-9 h-9 rounded-xl bg-rose-500 hover:bg-rose-400 text-white transition-all flex items-center justify-center shadow-md shadow-rose-500/30"
+                    aria-label="Stop generation"
+                    title={queue.length > 0 ? "Stop generation (queued messages go back to the input)" : "Stop generation"}
+                  >
+                    <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
+                      <rect x="3" y="3" width="10" height="10" rx="1.5" />
+                    </svg>
                   </button>
                 )}
-                <EffortPill effort={currentEffort} onChange={changeEffort} disabled={busy} />
-                <div className="hidden md:block">
-                  <ModelPill
-                    model={activeExpert.model}
-                    onChange={activeExpert.modelOverride ? undefined : changeExpertModel}
-                    heading="Model for all experts"
-                    disabled={busy}
-                  />
-                </div>
-                <button
-                  onClick={() => setMemoryOpen((v) => !v)}
-                  className={`p-1.5 rounded-md transition ${
-                    memoryOpen
-                      ? "bg-accent-500/15 text-accent-300"
-                      : "text-ink-400 hover:text-ink-100 hover:bg-ink-900"
-                  }`}
-                  aria-label="Toggle memory panel"
-                  title={memoryOpen ? "Hide memory" : "Show memory"}
-                >
-                  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M3 2h7l3 3v9H3V2z" />
-                    <path d="M10 2v4h3" />
-                    <path d="M5.5 8.5h5M5.5 11h5" />
-                  </svg>
-                </button>
+                {(!busy || input.trim() || pending.length > 0) && (
+                  <button
+                    onClick={() => send()}
+                    disabled={(!input.trim() && pending.length === 0) || (busy && queue.length >= MAX_QUEUE)}
+                    className="shrink-0 w-9 h-9 rounded-xl bg-gradient-to-br from-accent-400 to-accent-600 hover:from-accent-300 hover:to-accent-500 text-white transition-all disabled:from-ink-800 disabled:to-ink-800 disabled:text-ink-600 disabled:cursor-not-allowed disabled:shadow-none flex items-center justify-center shadow-accent-glow"
+                    aria-label={busy ? "Queue message" : "Send"}
+                    title={busy ? (queue.length >= MAX_QUEUE ? `Queue is full (${MAX_QUEUE})` : "Queue message — sent after the reply") : undefined}
+                  >
+                    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                      <path d="M8 13V3M3 8l5-5 5 5" />
+                    </svg>
+                  </button>
+                )}
               </div>
-            </>
-          ) : (
-            <div className="text-sm text-ink-400">
-              No expert selected
-            </div>
-          )}
-        </header>
-
-        <div ref={scrollRef} className="flex-1 overflow-y-auto px-3 md:px-6 py-4 md:py-6">
-          <div className="max-w-3xl mx-auto">
-            {messages.length === 0 && activeExpert && activeColors && (
-              <div className="text-center mt-10 md:mt-20 animate-fade-up">
-                <div className="relative inline-block mb-6">
-                  <ExpertAvatar
-                    id={activeExpert.id}
-                    name={activeExpert.name}
-                    className="w-16 h-16 rounded-2xl shadow-elev-3 ring-4 ring-white/[0.04]"
-                    textSizeClass="text-[15px]"
-                  />
-                  <span className={`absolute inset-0 rounded-2xl ${activeColors.bg} opacity-25 blur-xl -z-10`} />
-                </div>
-                <h2 className="text-[22px] font-semibold tracking-tight text-ink-100 mb-2">
-                  {activeExpert.name}
-                </h2>
-                <p className="text-ink-400 text-[13.5px] max-w-md mx-auto leading-relaxed">
-                  {activeExpert.description}
-                </p>
-                <div className="mt-7 hidden md:inline-flex items-center gap-1.5 text-[11px] text-ink-500 px-3 py-1.5 rounded-full bg-ink-900 border border-blend">
-                  <kbd className="font-mono text-[10px] text-ink-300">↵</kbd>
-                  <span>send</span>
-                  <span className="text-ink-700">·</span>
-                  <kbd className="font-mono text-[10px] text-ink-300">⇧↵</kbd>
-                  <span>new line</span>
-                  <span className="text-ink-700">·</span>
-                  <kbd className="font-mono text-[10px] text-ink-300">↑↓</kbd>
-                  <span>history</span>
-                </div>
+              <div className="mt-1.5 text-[10px] text-ink-500 text-right font-mono">
+                {tokenCount.toLocaleString()} tok · {messages.length} msgs
               </div>
-            )}
-            {messages.map((m, i) => (
-              <Message
-                key={i}
-                role={m.role}
-                content={m.content}
-                expertId={m.expertId}
-                expertName={
-                  m.role === "assistant" ? expertById(m.expertId ?? null)?.name : undefined
-                }
-                toolEvents={m.toolEvents}
-                activity={m.activity}
-                live={m.live}
-                attachments={m.attachments}
-                changes={m.changes}
-                mail={m.mail}
-                tasks={m.tasks}
-                editable={m.role === "user" && !busy}
-                isEditing={editingIndex === i}
-                editDraft={editingIndex === i ? editDraft : ""}
-                onStartEdit={() => startEdit(i)}
-                onCancelEdit={cancelEdit}
-                onSaveEdit={saveEdit}
-                onEditDraftChange={setEditDraft}
-                onRegenerate={() => regenerateAt(i)}
-              />
-            ))}
-            {currentChat?.archivedAt && !busy && (
-              <div className="flex items-center gap-3 mt-2 mb-1 text-[11px] uppercase tracking-wider text-ink-500 font-semibold">
-                <span className="flex-1 h-px bg-ink-850" />
-                <span className="flex items-center gap-1.5" title="Not in the sidebar list. Writing a message brings it back.">
-                  <ArchiveIcon size={12} />
-                  Archived
-                </span>
-                <span className="flex-1 h-px bg-ink-850" />
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div
-          className={`border-t border-blend px-3 md:px-6 pt-3 pb-2 md:py-5 transition-colors ${dragOver ? "bg-accent-500/5" : ""}`}
-          onDragOver={(e) => {
-            if (!Array.from(e.dataTransfer.types).includes("Files")) return;
-            e.preventDefault();
-            setDragOver(true);
-          }}
-          onDragLeave={(e) => {
-            // Only un-highlight when leaving the wrapper (not entering a child)
-            if (e.currentTarget === e.target) setDragOver(false);
-          }}
-          onDrop={(e) => {
-            e.preventDefault();
-            setDragOver(false);
-            if (e.dataTransfer.files.length > 0) addFiles(e.dataTransfer.files);
-          }}
-        >
-          <div className="max-w-3xl mx-auto">
-            {queue.length > 0 && (
-              <div className="mb-2 rounded-xl border border-ink-800 bg-ink-925 overflow-hidden">
-                <div className="px-3 py-1 text-[10.5px] uppercase tracking-wider text-ink-400 font-semibold border-b border-ink-850">
-                  Queued · sent after the reply
-                </div>
-                {queue.map((q, i) => (
-                  <div key={q.id} className="flex items-center gap-2 px-3 py-1.5 border-b border-ink-850 last:border-b-0">
-                    <span className="text-[11px] font-mono text-ink-500 shrink-0">{i + 1}</span>
-                    <span className="text-[12.5px] text-ink-200 truncate flex-1">
-                      {q.text || <span className="text-ink-500">(attachments only)</span>}
-                    </span>
-                    {q.files.length > 0 && (
-                      <span className="text-[11px] text-ink-500 shrink-0">
-                        {q.files.length} {q.files.length === 1 ? "file" : "files"}
-                      </span>
-                    )}
-                    <button
-                      onClick={() => removeQueued(q.id)}
-                      className="shrink-0 w-5 h-5 rounded text-ink-500 hover:text-ink-100 hover:bg-ink-850 flex items-center justify-center transition"
-                      title="Remove from queue"
-                      aria-label="Remove from queue"
-                    >
-                      <svg width="9" height="9" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-                        <path d="M3 3l10 10M13 3L3 13" />
-                      </svg>
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-            {pending.length > 0 && (
-              <div className="mb-2 flex flex-wrap gap-2">
-                {pending.map((p) => (
-                  <PendingChip key={p.id} pending={p} onRemove={() => removePending(p.id)} />
-                ))}
-              </div>
-            )}
-            {dragOver && pending.length === 0 && (
-              <div className="mb-2 text-center text-[12px] text-accent-300 font-mono py-3 rounded-lg border-2 border-dashed border-accent-500/40 bg-accent-500/5">
-                Drop files to attach (PNG / JPG / WebP / GIF / PDF / TXT, max 5 MB each)
-              </div>
-            )}
-            <div className="relative flex items-end gap-2 bg-ink-900 border border-ink-800 rounded-2xl px-3.5 py-2.5 focus-within:border-accent-500/50 focus-within:ring-4 focus-within:ring-accent-500/10 shadow-elev-3 transition-all duration-200">
-              <textarea
-                ref={inputRef}
-                value={input}
-                onChange={(e) => {
-                  setInput(e.target.value);
-                  if (historyIndex !== -1) {
-                    // user is typing → "commit" the recalled msg as new draft
-                    setHistoryIndex(-1);
-                    draftRef.current = e.target.value;
-                  }
-                }}
-                onKeyDown={handleKeyDown}
-                placeholder={touch ? "Type a message…" : "Type a message…  (↑↓ to recall, ⇧↵ for newline)"}
-                className="flex-1 bg-transparent text-[14px] text-ink-100 resize-none focus:outline-none placeholder:text-ink-500 py-1.5 max-h-48 leading-relaxed"
-                rows={2}
-              />
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                accept="image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif,.heic,.heif,application/pdf,text/plain,text/markdown,.md,.markdown,.txt"
-                className="hidden"
-                onChange={(e) => {
-                  if (e.target.files) addFiles(e.target.files);
-                  e.target.value = "";
-                }}
-              />
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                className="shrink-0 w-9 h-9 rounded-xl text-ink-400 hover:text-ink-100 hover:bg-ink-850 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center transition"
-                title="Attach file"
-                aria-label="Attach file"
-              >
-                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d="M11.5 6.5L6 12a3 3 0 0 1-4-4l5-5a2 2 0 0 1 3 3l-5 5a1 1 0 0 1-1.5-1.5L8 5.5" />
-                </svg>
-              </button>
-              {busy && (
-                <button
-                  onClick={stopGeneration}
-                  className="shrink-0 w-9 h-9 rounded-xl bg-rose-500 hover:bg-rose-400 text-white transition-all flex items-center justify-center shadow-md shadow-rose-500/30"
-                  aria-label="Stop generation"
-                  title={queue.length > 0 ? "Stop generation (queued messages go back to the input)" : "Stop generation"}
-                >
-                  <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
-                    <rect x="3" y="3" width="10" height="10" rx="1.5" />
-                  </svg>
-                </button>
-              )}
-              {(!busy || input.trim() || pending.length > 0) && (
-                <button
-                  onClick={() => send()}
-                  disabled={(!input.trim() && pending.length === 0) || (busy && queue.length >= MAX_QUEUE)}
-                  className="shrink-0 w-9 h-9 rounded-xl bg-gradient-to-br from-accent-400 to-accent-600 hover:from-accent-300 hover:to-accent-500 text-white transition-all disabled:from-ink-800 disabled:to-ink-800 disabled:text-ink-600 disabled:cursor-not-allowed disabled:shadow-none flex items-center justify-center shadow-accent-glow"
-                  aria-label={busy ? "Queue message" : "Send"}
-                  title={busy ? (queue.length >= MAX_QUEUE ? `Queue is full (${MAX_QUEUE})` : "Queue message — sent after the reply") : undefined}
-                >
-                  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                    <path d="M8 13V3M3 8l5-5 5 5" />
-                  </svg>
-                </button>
-              )}
-            </div>
-            <div className="mt-1.5 text-[10px] text-ink-500 text-right font-mono">
-              {tokenCount.toLocaleString()} tok · {messages.length} msgs
             </div>
           </div>
-        </div>
-      </main>
-      )}
+        </main>
+        )}
 
-      {!mailOpen && !tasksOpen && !archiveOpen && memoryOpen && memoryHostExpert && (
-        <MemoryPanel
-          expertId={memoryHostExpert.id}
-          expertName={memoryHostExpert.name}
-          refreshKey={memoryRefreshKey}
-          onClose={() => setMemoryOpen(false)}
+        {!mailOpen && !tasksOpen && !archiveOpen && memoryOpen && memoryHostExpert && (
+          <MemoryPanel
+            expertId={memoryHostExpert.id}
+            expertName={memoryHostExpert.name}
+            refreshKey={memoryRefreshKey}
+            onClose={() => setMemoryOpen(false)}
+          />
+        )}
+
+        <SearchPalette
+          isOpen={searchOpen}
+          onClose={() => setSearchOpen(false)}
+          onPick={jumpToChat}
+          experts={experts}
         />
-      )}
 
-      <SearchPalette
-        isOpen={searchOpen}
-        onClose={() => setSearchOpen(false)}
-        onPick={jumpToChat}
-        experts={experts}
-      />
+        <NewExpertDialog
+          isOpen={newExpertOpen}
+          onClose={() => setNewExpertOpen(false)}
+          onCreated={handleExpertCreated}
+        />
 
-      <NewExpertDialog
-        isOpen={newExpertOpen}
-        onClose={() => setNewExpertOpen(false)}
-        onCreated={handleExpertCreated}
-      />
-
-      {toast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[92vw] bg-rose-500/90 text-white text-[12.5px] font-medium px-4 py-2 rounded-lg shadow-elev-3 animate-fade-up backdrop-blur-sm">
-          {toast}
-        </div>
-      )}
-    </div>
+        {toast && (
+          <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[92vw] bg-rose-500/90 text-white text-[12.5px] font-medium px-4 py-2 rounded-lg shadow-elev-3 animate-fade-up backdrop-blur-sm">
+            {toast}
+          </div>
+        )}
+      </div>
+    </ExpertColorsProvider>
   );
 }
 

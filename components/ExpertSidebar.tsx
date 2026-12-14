@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { expertColorClasses } from "@/lib/expertColor";
+import { useExpertColors } from "./ExpertColors";
 import { ExpertAvatar } from "./ExpertAvatar";
 import type { ChatMeta } from "./ChatPanel";
 import { MailIcon } from "./MailCard";
@@ -252,7 +252,7 @@ function ExpertRow({
   archiveOpen: boolean;
   onToggleArchive: () => void;
 }) {
-  const c = expertColorClasses(expert.id);
+  const c = useExpertColors()(expert.id);
 
   return (
     <div>

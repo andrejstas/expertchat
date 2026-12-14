@@ -55,7 +55,8 @@ components/
   MessageActivity.tsx     # collapsible thinking + tool input/result strip above assistant bubbles
   IcsBlock.tsx            # renders ```ics blocks as "Add to Calendar" cards
   MermaidBlock.tsx        # renders ```mermaid blocks as SVG (lazy-loaded)
-  ExpertAvatar.tsx        # DiceBear lorelei avatar with initials fallback
+  ExpertAvatar.tsx        # DiceBear lorelei avatar on the expert's colour, initials fallback
+  ExpertColors.tsx        # context: each expert's `color:` by id (from ChatPanel), useExpertColors()
   SearchPalette.tsx       # ⌘K full-text search across all chats
   MailView.tsx            # mailbox view in the main area (envelope button in the sidebar): all messages, read state, delete
   MailCard.tsx            # "N messages from …" card above a reply: the mail delivered with the user's message
@@ -71,7 +72,7 @@ lib/
   experts.ts              # loadExpert, listExperts, loadMemoryInventory
   chats.ts                # multi-chat persistence (jsonl per chat) + per-chat effort
   attachments.ts          # save/delete attachments under chats/<expert>/<chatId>.attachments/
-  expertColor.ts          # deterministic palette assignment (7 colours, violet excluded)
+  expertColor.ts          # palette (11 colours, violet excluded): frontmatter `color:`, else derived from the id
   models.ts               # model dropdown options + defaults (client-safe)
   expertId.ts             # expert id validation + slugify (client-safe)
   settings.ts             # .settings.json read/write

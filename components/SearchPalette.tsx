@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { expertColorClasses } from "@/lib/expertColor";
+import { useExpertColors } from "./ExpertColors";
 import { highlight } from "./highlight";
 
 interface SearchHit {
@@ -29,6 +29,7 @@ export default function SearchPalette({
   onPick: (expertId: string, chatId: string) => void;
   experts: ExpertMeta[];
 }) {
+  const colorsOf = useExpertColors();
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [loading, setLoading] = useState(false);
@@ -142,7 +143,7 @@ export default function SearchPalette({
           ) : (
             hits.map((hit, i) => {
               const expert = experts.find((e) => e.id === hit.expertId);
-              const c = expertColorClasses(hit.expertId);
+              const c = colorsOf(hit.expertId);
               return (
                 <button
                   key={`${hit.chatId}-${i}`}

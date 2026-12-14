@@ -38,7 +38,6 @@ app/
     settings/             # GET/PATCH global settings (expert model, chime)
     attachments/
       upload, raw         # multipart upload + path-restricted file serving
-    vm-stats/             # /proc/loadavg + /proc/meminfo poller
     expert-icon/[id]/     # per-expert favicon SVG (expert colour + initials)
   layout.tsx, globals.css, apple-icon.svg
   (chat)/layout.tsx     # renders ChatPanel, so it stays mounted across chat/expert URLs
@@ -80,7 +79,6 @@ lib/
   settings.ts             # .settings.json read/write
   dataDir.ts              # DATA_DIR / EXPERTS_DIR / MEMORY_DIR (default ./data)
   memoryDiff.ts           # snapshot an expert's memory dir + line diff into hunks (server-only)
-  memory.ts               # safety helpers for memory paths
   mcp.ts                  # built-in + data/mcp.json servers → per-expert --mcp-config (+ session key)
   db.ts                   # the app's read/edit access to data/db.sqlite for the DB panel (rewrites db.sql after an edit)
   mailbox.ts              # the app's side of the mailbox: unread for an expert, mark read, list/delete for the user

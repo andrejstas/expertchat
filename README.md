@@ -21,6 +21,21 @@ No API key and no per-token bill: it runs on the [Claude Code](https://docs.clau
 - **Nothing hidden.** Thinking and tool calls stream live in a collapsible strip above each reply.
 - **The everyday basics.** Multiple chats per expert, ⌘K search across all of them, an archive for old chats, edit-and-resend, regenerate, up to 3 messages queued while a reply streams, per-chat effort, and per-expert model.
 
+## Who it's for
+
+**A good fit if you:**
+
+- already pay for Claude Pro or Max and want more out of it than one chat window,
+- come back to the same topics for months (money, health, a renovation, a job search) and are tired of explaining the background every time,
+- want your notes in plain files you own, can read and keep in git, not in someone else's cloud,
+- are comfortable running a Node app from a terminal and editing a markdown file.
+
+**Not a fit if you:**
+
+- want to share it with other people: it's for one person, with no accounts or login,
+- want a hosted app you just sign into: it runs on your own computer (and from your phone over a private network),
+- use the Anthropic API with a key: it runs only on the Claude Code CLI with a subscription.
+
 ## Requirements
 
 - Node.js 22.18+ (the built-in tools run TypeScript directly and use `node:sqlite`)

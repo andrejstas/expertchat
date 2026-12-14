@@ -8,15 +8,6 @@ import { MailIcon } from "./MailCard";
 import { TasksIcon } from "./TasksView";
 import { ArchiveIcon } from "./ArchiveView";
 
-interface VMStats {
-  cpuLoadPct: number;
-  cpuLoadAvg: number;
-  cores: number;
-  memUsedPct: number;
-  memUsedGB: number;
-  memTotalGB: number;
-}
-
 interface Expert {
   id: string;
   name: string;
@@ -217,7 +208,7 @@ export default function ExpertSidebar({
       </div>
 
       <div className="border-t border-blend p-3">
-        <VMStatsLine />
+        <PlanLine />
       </div>
     </aside>
   );
@@ -454,48 +445,13 @@ function ChatRow({
   );
 }
 
-function VMStatsLine() {
-  const [stats, setStats] = useState<VMStats | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    const fetchStats = () => {
-      fetch("/api/vm-stats")
-        .then((r) => r.json())
-        .then((s: VMStats) => { if (!cancelled) setStats(s); })
-        .catch(() => {});
-    };
-    fetchStats();
-    const id = setInterval(fetchStats, 5000);
-    return () => { cancelled = true; clearInterval(id); };
-  }, []);
-
-  // Color hint when load is high
-  const cpuColor =
-    stats == null ? "text-ink-500"
-    : stats.cpuLoadPct < 50 ? "text-ink-400"
-    : stats.cpuLoadPct < 80 ? "text-amber-400"
-    : "text-rose-400";
-  const memColor =
-    stats == null ? "text-ink-500"
-    : stats.memUsedPct < 70 ? "text-ink-400"
-    : stats.memUsedPct < 90 ? "text-amber-400"
-    : "text-rose-400";
-
-  const tooltip = stats
-    ? `CPU load avg: ${stats.cpuLoadAvg} on ${stats.cores} cores · RAM: ${stats.memUsedGB}/${stats.memTotalGB} GB · Claude Max OAuth`
-    : "Loading VM stats…";
-
+function PlanLine() {
   return (
-    <div className="flex items-center gap-2 pl-1 font-mono text-[10px]" title={tooltip}>
+    <div className="flex items-center gap-2 pl-1 font-mono text-[10px]" title="Claude Max OAuth">
       <span className="relative flex w-2 h-2">
         <span className="absolute inset-0 rounded-full bg-emerald-400 opacity-50 animate-shimmer-slow" />
         <span className="relative rounded-full w-2 h-2 bg-emerald-400" />
       </span>
-      <span className={cpuColor}>CPU {stats?.cpuLoadPct ?? "·"}%</span>
-      <span className="text-ink-700">·</span>
-      <span className={memColor}>MEM {stats?.memUsedPct ?? "·"}%</span>
-      <span className="text-ink-700">·</span>
       <span className="text-ink-500">Max</span>
       <a
         href="https://claude.ai/settings/usage"

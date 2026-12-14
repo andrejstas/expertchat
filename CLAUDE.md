@@ -47,7 +47,7 @@ public/icon.svg           # default favicon (not app/icon.svg — file-based ico
 
 components/
   ChatPanel.tsx           # main chat UI (state machine for messages, edits, attachments, ⌘K)
-  ExpertSidebar.tsx       # left sidebar with experts + chat list (footer: VM stats + link to claude.ai usage)
+  ExpertSidebar.tsx       # left sidebar with experts + chat list (footer: link to claude.ai usage)
   MemoryPanel.tsx         # right resizable panel: Memory | DB toggle; memory files, search + inline editor
   DbView.tsx              # DB side of that panel: the expert's own tables, 100 rows per page, row edit form
   highlight.tsx           # <mark>s query matches (⌘K palette + memory search)

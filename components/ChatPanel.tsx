@@ -10,6 +10,7 @@ import MemoryPanel from "./MemoryPanel";
 import SearchPalette from "./SearchPalette";
 import { expertColor, expertColorClasses, type ExpertColor } from "@/lib/expertColor";
 import EditExpertDialog from "./EditExpertDialog";
+import HomeView from "./HomeView";
 import { ExpertColorsProvider } from "./ExpertColors";
 import { ExpertAvatar } from "./ExpertAvatar";
 import ModelPill from "./ModelPill";
@@ -354,11 +355,12 @@ function buildPath(expertId: string | null, chatId: string | null): string {
 // /c/<expert>/archived is the expert's archive; chat ids never look like that.
 const ARCHIVE_SEGMENT = "archived";
 
-function parsePath(pathname: string): { expertId: string | null; chatId: string | null; archive: boolean } {
+function parsePath(pathname: string): { expertId: string | null; chatId: string | null; archive: boolean; home: boolean } {
+  if (/^\/home\/?$/.test(pathname)) return { expertId: null, chatId: null, archive: false, home: true };
   const m = pathname.match(/^\/c\/([^/]+)(?:\/([^/]+))?\/?$/);
-  if (!m) return { expertId: null, chatId: null, archive: false };
-  if (m[2] === ARCHIVE_SEGMENT) return { expertId: m[1], chatId: null, archive: true };
-  return { expertId: m[1], chatId: m[2] ?? null, archive: false };
+  if (!m) return { expertId: null, chatId: null, archive: false, home: false };
+  if (m[2] === ARCHIVE_SEGMENT) return { expertId: m[1], chatId: null, archive: true, home: false };
+  return { expertId: m[1], chatId: m[2] ?? null, archive: false, home: false };
 }
 
 function estimateTokens(messages: Msg[]): number {
@@ -443,6 +445,7 @@ export default function ChatPanel() {
   const [mailOpen, setMailOpen] = useState(false);
   const [tasksOpen, setTasksOpen] = useState(false);
   const archiveOpen = parsePath(pathname).archive;
+  const homeOpen = parsePath(pathname).home;
   // Set once the archive was opened with the button: there is then an app page before it in
   // the history, so closing it goes back. Opened straight from a URL, closing opens a chat.
   const archiveFromAppRef = useRef(false);
@@ -565,7 +568,7 @@ export default function ChatPanel() {
   // Changes when the icon's colour or initials do, so the browser doesn't keep a cached icon.
   const iconVersion = selectedExpert ? encodeURIComponent(`${selectedExpert.color ?? ""}-${selectedExpert.name}`) : "";
   useEffect(() => {
-    const href = selectedId ? `/api/expert-icon/${selectedId}?v=${iconVersion}` : "/icon.svg";
+    const href = selectedId && !homeOpen ? `/api/expert-icon/${selectedId}?v=${iconVersion}` : "/icon.svg";
     const sync = () => {
       document.querySelectorAll('link[rel="icon"]').forEach((l) => {
         if (l.getAttribute("href") !== href) l.setAttribute("href", href);
@@ -575,12 +578,13 @@ export default function ChatPanel() {
     const observer = new MutationObserver(sync);
     observer.observe(document.head, { childList: true });
     return () => observer.disconnect();
-  }, [selectedId, iconVersion]);
+  }, [selectedId, iconVersion, homeOpen]);
 
   // The page's metadata sets the title on navigation; this keeps it right after a rename.
   useEffect(() => {
-    if (selectedExpert) document.title = selectedExpert.name;
-  }, [selectedExpert?.name]);
+    if (homeOpen) document.title = "Expert Chat";
+    else if (selectedExpert) document.title = selectedExpert.name;
+  }, [selectedExpert?.name, homeOpen]);
 
   useEffect(() => {
     fetch("/api/experts")
@@ -589,6 +593,7 @@ export default function ChatPanel() {
         setExperts(list);
         if (list.length === 0) return;
         if (!selectedId) {
+          if (parsePath(window.location.pathname).home) return;
           const saved = recallExpert();
           const target = saved && list.find((e) => e.id === saved) ? saved : list[0].id;
           router.replace(buildPath(target, null));
@@ -620,7 +625,9 @@ export default function ChatPanel() {
   }, []);
 
   useEffect(() => {
-    const { expertId: urlExpert, chatId: urlChat, archive } = parsePath(pathname);
+    const { expertId: urlExpert, chatId: urlChat, archive, home } = parsePath(pathname);
+    // Home covers the open chat without leaving it, like the archive.
+    if (home) return;
     if (archive) {
       // The archive covers the open chat without leaving it, so a streaming reply goes on.
       if (urlExpert && urlExpert !== selectedId) {
@@ -659,7 +666,8 @@ export default function ChatPanel() {
       .then(async (data: { chats: ChatMeta[] }) => {
         if (cancelled) return;
         setChats(data.chats);
-        if (parsePath(pathname).archive) return;
+        const here = parsePath(pathname);
+        if (here.archive || here.home) return;
 
         const { chatId: urlChat, expertId: urlExpert } = parsePath(pathname);
         if (urlChat && data.chats.find((c) => c.id === urlChat)) return;
@@ -1431,6 +1439,12 @@ export default function ChatPanel() {
     if (s) setExperts((list) => list.map((e) => (e.modelOverride ? e : { ...e, model: s.expertModel })));
   }
 
+  // From home, the expert that's already selected goes back to its open chat; any other
+  // expert opens its default chat once its chat list loads.
+  function openExpert(id: string) {
+    router.push(buildPath(id, id === selectedId ? currentChatId : null));
+  }
+
   async function handleExpertSaved() {
     setEditExpertOpen(false);
     showToast("Expert saved", "success");
@@ -1534,7 +1548,8 @@ export default function ChatPanel() {
             experts={experts}
             expertsLoading={expertsLoading}
             selectedId={selectedId}
-            onSelect={(id) => { setNavOpen(false); closeSideViews(); router.push(buildPath(id, null)); }}
+            onSelect={(id) => { setNavOpen(false); closeSideViews(); if (homeOpen) openExpert(id); else router.push(buildPath(id, null)); }}
+            onHome={() => { setNavOpen(false); closeSideViews(); if (!homeOpen) router.push("/home"); }}
             chime={chimeOn}
             onToggleChime={toggleChime}
             onNewExpert={() => { setNavOpen(false); setNewExpertOpen(true); }}
@@ -1559,7 +1574,9 @@ export default function ChatPanel() {
           <div className="flex-1 bg-black/50 backdrop-blur-[1px] md:hidden" onClick={() => setNavOpen(false)} aria-hidden />
         </div>
 
-        {mailOpen ? (
+        {homeOpen ? (
+          <HomeView experts={experts} onOpen={openExpert} menu={menuButton} />
+        ) : mailOpen ? (
           <MailView refreshKey={mailTick} onClose={() => setMailboxOpen(false)} onChanged={() => setMailTick((k) => k + 1)} menu={menuButton} />
         ) : tasksOpen ? (
           <TasksView refreshKey={tasksTick} onClose={() => setTaskListOpen(false)} onChanged={() => setTasksTick((k) => k + 1)} menu={menuButton} />
@@ -1857,7 +1874,7 @@ export default function ChatPanel() {
         </main>
         )}
 
-        {!mailOpen && !tasksOpen && !archiveOpen && memoryOpen && memoryHostExpert && (
+        {!homeOpen && !mailOpen && !tasksOpen && !archiveOpen && memoryOpen && memoryHostExpert && (
           <MemoryPanel
             expertId={memoryHostExpert.id}
             expertName={memoryHostExpert.name}

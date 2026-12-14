@@ -41,7 +41,7 @@ app/
     expert-icon/[id]/     # per-expert favicon SVG (expert colour + initials)
   layout.tsx, globals.css, apple-icon.svg
   (chat)/layout.tsx     # renders ChatPanel, so it stays mounted across chat/expert URLs
-  (chat)/page.tsx, (chat)/c/[expertId]/[[...rest]]/page.tsx  # render nothing; the latter's generateMetadata sets tab title + favicon per expert
+  (chat)/page.tsx, (chat)/home/page.tsx, (chat)/c/[expertId]/[[...rest]]/page.tsx  # render nothing; the last one's generateMetadata sets tab title + favicon per expert
 middleware.ts             # refuses unknown Host headers and cross-site writes (the app has no login)
 public/icon.svg           # default favicon (not app/icon.svg — file-based icons override per-page metadata)
 
@@ -62,6 +62,7 @@ components/
   MailCard.tsx            # "N messages from …" card above a reply: the mail delivered with the user's message
   TasksView.tsx           # Tasks view in the main area (checkbox button next to the mailbox): grouped list, done + undo, add, inline edit
   TasksCard.tsx           # "Tasks" card under a reply: tasks the expert added or changed in it
+  HomeView.tsx            # /home (the logo in the sidebar): every expert as a card; covers the open chat like the archive
   ArchiveView.tsx         # one expert's archived chats in the main area (archive button next to "+" in the sidebar): open, restore
   ModelPill.tsx           # model dropdown (preset list + custom id input)
   ChangesList.tsx         # "Memory changes" card under a reply: per-file +/− rows, click for the diff

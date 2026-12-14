@@ -30,6 +30,7 @@ export default function ExpertSidebar({
   onDeleteChat,
   onRenameChat,
   onSearch,
+  onHome,
   mailOpen,
   mailNew,
   mailUnread,
@@ -55,6 +56,7 @@ export default function ExpertSidebar({
   onDeleteChat: (chatId: string) => void;
   onRenameChat: (chatId: string, title: string) => void;
   onSearch?: () => void;
+  onHome?: () => void;
   mailOpen: boolean;
   mailNew: number;
   mailUnread: Record<string, number>;
@@ -69,11 +71,16 @@ export default function ExpertSidebar({
   return (
     <aside className="w-[min(20rem,85vw)] md:w-80 shrink-0 border-r border-blend panel-surface flex flex-col">
       <div className="px-4 py-4 border-b border-blend flex items-center gap-3">
-        <div className="relative w-9 h-9 rounded-lg bg-gradient-to-br from-accent-400 to-accent-600 flex items-center justify-center shadow-elev-2 ring-1 ring-accent-300/20">
+        <button
+          onClick={onHome}
+          title="All experts"
+          aria-label="All experts"
+          className="relative shrink-0 w-9 h-9 rounded-lg bg-gradient-to-br from-accent-400 to-accent-600 hover:from-accent-300 hover:to-accent-500 flex items-center justify-center shadow-elev-2 ring-1 ring-accent-300/20 transition"
+        >
           <svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M3 4.5h10M3 8h7M3 11.5h10" />
           </svg>
-        </div>
+        </button>
         <div className="min-w-0 flex-1">
           <div className="text-[17px] font-semibold tracking-tight text-ink-100 leading-none">
             Expert Chat

@@ -753,8 +753,11 @@ export default function ChatPanel() {
       { method: "DELETE" },
     );
     messageCacheRef.current.delete(chatId);
-    setChatsRefresh((k) => k + 1);
+    // Updated here rather than reloaded: a reload would still see the deleted chat in the URL.
+    setChats((cs) => cs.filter((c) => c.id !== chatId));
     if (currentChatId === chatId) {
+      setCurrentChatId(null);
+      setMessages([]);
       router.replace(buildPath(selectedId, null));
     }
   }

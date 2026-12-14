@@ -361,15 +361,10 @@ function estimateTokens(messages: Msg[]): number {
   return Math.round(totalChars / 3.5);
 }
 
-export default function ChatPanel({
-  initialExpertId,
-  initialChatId,
-}: {
-  initialExpertId: string | null;
-  initialChatId: string | null;
-}) {
+export default function ChatPanel() {
   const router = useRouter();
   const pathname = usePathname();
+  const [{ expertId: initialExpertId, chatId: initialChatId }] = useState(() => parsePath(pathname));
 
   const [experts, setExperts] = useState<Expert[]>([]);
   const [expertsLoading, setExpertsLoading] = useState(true);
@@ -453,6 +448,16 @@ export default function ChatPanel({
   const stickToBottomRef = useRef(true);
   const rafRef = useRef<number | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  // A reply keeps streaming when the user opens another chat: it's still saved to its own chat,
+  // but no longer updates the screen or holds `busy` (the pathname effect moves streamRef on).
+  const streamRef = useRef<{ id: number; chatId: string | null }>({ id: 0, chatId: null });
+  function startStream(chatId: string | null) {
+    const id = streamRef.current.id + 1;
+    streamRef.current = { id, chatId };
+    const shown = () => streamRef.current.id === id;
+    const setShown: typeof setMessages = (v) => { if (shown()) setMessages(v); };
+    return { shown, setShown, setChat: (c: string) => { if (shown()) streamRef.current.chatId = c; } };
+  }
 
   const messageCacheRef = useRef<Map<string, Msg[]>>(new Map());
 
@@ -586,6 +591,10 @@ export default function ChatPanel({
 
   useEffect(() => {
     const { expertId: urlExpert, chatId: urlChat } = parsePath(pathname);
+    if (busy && streamRef.current.chatId && streamRef.current.chatId !== urlChat) {
+      streamRef.current = { id: streamRef.current.id + 1, chatId: null };
+      setBusy(false);
+    }
     if (!urlExpert) return;
 
     if (urlExpert !== selectedId) {
@@ -908,6 +917,7 @@ export default function ChatPanel({
     if (!text && files.length === 0) return;
 
     setBusy(true);
+    const { shown, setShown, setChat } = startStream(currentChatId);
     primeAudio();
     if (!queued) {
       setInput("");
@@ -916,6 +926,7 @@ export default function ChatPanel({
     }
     stickToBottomRef.current = true;
     const streamBatch = createFrameBatcher();
+    let ctl: AbortController | null = null;
 
     try {
       const expertId = selectedId;
@@ -926,6 +937,7 @@ export default function ChatPanel({
       if (!chatId) {
         chatId = await startNewChat(expertId);
       }
+      setChat(chatId);
 
       // Upload pending attachments first (so we have on-disk paths to reference).
       let attachments: AttachmentRef[] = [];
@@ -939,7 +951,7 @@ export default function ChatPanel({
             setInput((cur) => [queued.text, cur].filter((t) => t.trim()).join("\n\n"));
             setPending((p) => [...queued.files, ...p]);
           }
-          setBusy(false);
+          if (shown()) setBusy(false);
           return;
         }
       }
@@ -950,7 +962,7 @@ export default function ChatPanel({
         attachments: attachments.length ? attachments : undefined,
         timestamp: new Date().toISOString(),
       };
-      setMessages((m) => [...m, userMsg]);
+      setShown((m) => [...m, userMsg]);
       markArchived(chatId, false);
 
       const history = [...messages, userMsg].map((m) => ({
@@ -965,9 +977,9 @@ export default function ChatPanel({
       void persistMessage(expertId, chatId, { role: "user", content: text, attachments });
 
       let live: LiveState = makeInitialLive();
-      setMessages((m) => [...m, { role: "assistant", content: "", expertId: expertId!, toolEvents: [], timestamp: new Date().toISOString(), live }]);
+      setShown((m) => [...m, { role: "assistant", content: "", expertId: expertId!, toolEvents: [], timestamp: new Date().toISOString(), live }]);
 
-      const ctl = new AbortController();
+      ctl = new AbortController();
       abortRef.current = ctl;
       const res = await fetch("/api/chat", {
         method: "POST",
@@ -1035,7 +1047,7 @@ export default function ChatPanel({
             mail,
             tasks,
           };
-          streamBatch.schedule(() => setMessages((m) => {
+          streamBatch.schedule(() => setShown((m) => {
             const copy = [...m];
             copy[copy.length - 1] = { ...copy[copy.length - 1], ...snapshot };
             return copy;
@@ -1044,7 +1056,7 @@ export default function ChatPanel({
       }
       streamBatch.flush();
 
-      setMessages((m) => {
+      setShown((m) => {
         const copy = [...m];
         if (copy.length && copy[copy.length - 1].role === "assistant") {
           copy[copy.length - 1] = { ...copy[copy.length - 1], live: undefined };
@@ -1068,7 +1080,7 @@ export default function ChatPanel({
         const partial = (messages[messages.length - 0] as Msg | undefined); // placeholder, we look at state via setMessages closure
         const last = messages.at(-1);
         // We rely on the latest state in setMessages. Fetch the final acc from state via setMessages callback.
-        setMessages((m) => {
+        setShown((m) => {
           const copy = [...m];
           if (copy.length && copy[copy.length - 1].role === "assistant") {
             const c = copy[copy.length - 1].content;
@@ -1087,14 +1099,14 @@ export default function ChatPanel({
           return copy;
         });
       } else {
-        setMessages((m) => [
+        setShown((m) => [
           ...m,
           { role: "assistant", content: `[error] ${e.message}` },
         ]);
       }
     } finally {
-      abortRef.current = null;
-      setBusy(false);
+      if (abortRef.current === ctl) abortRef.current = null;
+      if (shown()) setBusy(false);
       setMemoryRefreshKey((k) => k + 1);
     }
   }
@@ -1206,15 +1218,17 @@ export default function ChatPanel({
 
     // Stream a fresh assistant reply from the new history.
     setBusy(true);
+    const { shown, setShown } = startStream(currentChatId);
     primeAudio();
     stickToBottomRef.current = true;
     const streamBatch = createFrameBatcher();
+    let ctl: AbortController | null = null;
     let live: LiveState = makeInitialLive();
-    setMessages((m) => [...m, { role: "assistant", content: "", expertId, toolEvents: [], timestamp: new Date().toISOString(), live }]);
+    setShown((m) => [...m, { role: "assistant", content: "", expertId, toolEvents: [], timestamp: new Date().toISOString(), live }]);
 
     try {
       const history = newMessages.map((m) => ({ role: m.role, content: m.content, timestamp: m.timestamp, mail: m.mail }));
-      const ctl = new AbortController();
+      ctl = new AbortController();
       abortRef.current = ctl;
       const res = await fetch("/api/chat", {
         method: "POST",
@@ -1269,7 +1283,7 @@ export default function ChatPanel({
             mail,
             tasks,
           };
-          streamBatch.schedule(() => setMessages((m) => {
+          streamBatch.schedule(() => setShown((m) => {
             const copy = [...m];
             copy[copy.length - 1] = { ...copy[copy.length - 1], ...snapshot };
             return copy;
@@ -1278,7 +1292,7 @@ export default function ChatPanel({
       }
       streamBatch.flush();
 
-      setMessages((m) => {
+      setShown((m) => {
         const copy = [...m];
         if (copy.length && copy[copy.length - 1].role === "assistant") {
           copy[copy.length - 1] = { ...copy[copy.length - 1], live: undefined };
@@ -1296,7 +1310,7 @@ export default function ChatPanel({
       const e = err as Error;
       const aborted = e.name === "AbortError" || (typeof DOMException !== "undefined" && e instanceof DOMException && e.name === "AbortError");
       if (aborted) {
-        setMessages((m) => {
+        setShown((m) => {
           const copy = [...m];
           if (copy.length && copy[copy.length - 1].role === "assistant") {
             const c = copy[copy.length - 1].content;
@@ -1313,14 +1327,14 @@ export default function ChatPanel({
           return copy;
         });
       } else {
-        setMessages((m) => [
+        setShown((m) => [
           ...m,
           { role: "assistant", content: `[error] ${e.message}` },
         ]);
       }
     } finally {
-      abortRef.current = null;
-      setBusy(false);
+      if (abortRef.current === ctl) abortRef.current = null;
+      if (shown()) setBusy(false);
       setMemoryRefreshKey((k) => k + 1);
     }
   }

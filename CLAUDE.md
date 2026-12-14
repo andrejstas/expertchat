@@ -40,8 +40,9 @@ app/
       upload, raw         # multipart upload + path-restricted file serving
     vm-stats/             # /proc/loadavg + /proc/meminfo poller
     expert-icon/[id]/     # per-expert favicon SVG (expert colour + initials)
-  page.tsx, layout.tsx, globals.css, apple-icon.svg
-  c/[expertId]/         # chat page; generateMetadata sets tab title + favicon per expert
+  layout.tsx, globals.css, apple-icon.svg
+  (chat)/layout.tsx     # renders ChatPanel, so it stays mounted across chat/expert URLs
+  (chat)/page.tsx, (chat)/c/[expertId]/[[...rest]]/page.tsx  # render nothing; the latter's generateMetadata sets tab title + favicon per expert
 public/icon.svg           # default favicon (not app/icon.svg — file-based icons override per-page metadata)
 
 components/
@@ -118,6 +119,7 @@ chats/<id>/               # auto-created: <chatId>.jsonl + .attachments/ per cha
 - **Attachments use Path A (Read-tool transport).** Files saved under `chats/<expert>/<chatId>.attachments/`. The chat route extends `--add-dir` to include that directory and appends `[attached image: /path]` hints to the prompt; the model uses the `Read` tool to load them. We do *not* use `--input-format stream-json` to pass content blocks. HEIC/HEIF (Mac/iPhone photos) is converted to JPEG on upload (`heic-convert`, kept out of the bundle via `serverExternalPackages`), because neither the Read tool nor Chrome can show HEIC.
 - **Mermaid + iCal are universal.** The chat route injects ```mermaid``` and ```ics``` instructions (`lib/sharedPrompt.ts`) into every system prompt. Don't put them in individual expert prompts.
 - **Message queue (client-only, max 3).** Sending while a reply streams puts the message in `queue` in `ChatPanel`; an effect sends the next one when `busy` turns false, so it always runs with fresh `messages`. Stop and switching chat/expert put queued text and files back into the input. Not persisted.
+- **One ChatPanel for every chat URL.** It lives in `app/(chat)/layout.tsx` and follows the URL (`usePathname`), so switching chat or expert only loads that chat, not the sidebar and everything else. A reply streaming when the user opens another chat is detached (`streamRef` in `ChatPanel`): it keeps streaming and is saved to its own chat, but no longer updates the screen or holds `busy`.
 - **Stop button = `AbortController`.** Client `fetch` aborts → `req.signal` propagates to `streamClaudeChat` → server `SIGTERM`s the spawned `claude` proc. Partial output is preserved.
 - **Chats resume a CLI session.** After a clean turn the chat route saves `chats/<expert>/<chatId>.session.json` (session id + message count + fingerprint of the messages). The next turn `--resume`s it and sends only the new message, so history comes from prompt cache. If the messages no longer match (edit, abort, error) or the session is gone, it falls back to the full-transcript prompt and starts a new session. `--resume` keeps the system prompt the session started with (a new `--system-prompt-file` is ignored), so the session also stores a hash of the expert's own prompt and `data/shared.md` (`ChatSession.prompt`): editing either starts a new session once. The memory inventory and the other-experts list aren't in that hash, so they're stale in a resumed chat until it starts a new session.
 - **Streaming renders are batched per animation frame** (`createFrameBatcher` in `ChatPanel.tsx`). Don't go back to one `setMessages` per token — the streaming bubble re-parses its whole markdown on every render.

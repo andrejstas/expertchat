@@ -349,10 +349,14 @@ function buildPath(expertId: string | null, chatId: string | null): string {
   return `/c/${expertId}/${chatId}`;
 }
 
-function parsePath(pathname: string): { expertId: string | null; chatId: string | null } {
+// /c/<expert>/archived is the expert's archive; chat ids never look like that.
+const ARCHIVE_SEGMENT = "archived";
+
+function parsePath(pathname: string): { expertId: string | null; chatId: string | null; archive: boolean } {
   const m = pathname.match(/^\/c\/([^/]+)(?:\/([^/]+))?\/?$/);
-  if (!m) return { expertId: null, chatId: null };
-  return { expertId: m[1], chatId: m[2] ?? null };
+  if (!m) return { expertId: null, chatId: null, archive: false };
+  if (m[2] === ARCHIVE_SEGMENT) return { expertId: m[1], chatId: null, archive: true };
+  return { expertId: m[1], chatId: m[2] ?? null, archive: false };
 }
 
 function estimateTokens(messages: Msg[]): number {
@@ -435,7 +439,10 @@ export default function ChatPanel() {
   const [toast, setToast] = useState<string | null>(null);
   const [mailOpen, setMailOpen] = useState(false);
   const [tasksOpen, setTasksOpen] = useState(false);
-  const [archiveOpen, setArchiveOpen] = useState(false);
+  const archiveOpen = parsePath(pathname).archive;
+  // Set once the archive was opened with the button: there is then an app page before it in
+  // the history, so closing it goes back. Opened straight from a URL, closing opens a chat.
+  const archiveFromAppRef = useRef(false);
   const [tasksTick, setTasksTick] = useState(0);
   const [tasksDue, setTasksDue] = useState(0);
   const [mailTick, setMailTick] = useState(0);
@@ -478,7 +485,7 @@ export default function ChatPanel() {
   function setMailboxOpen(open: boolean) {
     localStorage.setItem(MAIL_SEEN_KEY, new Date().toISOString());
     setMailOpen(open);
-    if (open) { setTasksOpen(false); setArchiveOpen(false); }
+    if (open) setTasksOpen(false);
     setMailTick((k) => k + 1);
   }
 
@@ -498,7 +505,6 @@ export default function ChatPanel() {
 
   function setTaskListOpen(open: boolean) {
     if (open && mailOpen) setMailboxOpen(false);
-    if (open) setArchiveOpen(false);
     setTasksOpen(open);
     setTasksTick((k) => k + 1);
   }
@@ -506,15 +512,29 @@ export default function ChatPanel() {
   function closeSideViews() {
     if (mailOpen) setMailboxOpen(false);
     if (tasksOpen) setTaskListOpen(false);
-    setArchiveOpen(false);
   }
 
   function setArchiveListOpen(open: boolean) {
-    if (open) {
-      if (mailOpen) setMailboxOpen(false);
-      if (tasksOpen) setTaskListOpen(false);
+    if (!selectedId) return;
+    if (!open) {
+      if (archiveFromAppRef.current) {
+        router.back();
+      } else {
+        const saved = recallChat(selectedId);
+        const target = currentChatId
+          ?? chats.find((c) => c.id === saved)?.id
+          ?? chats.find((c) => !c.archivedAt)?.id
+          ?? null;
+        router.replace(buildPath(selectedId, target));
+        if (!target) setChatsRefresh((k) => k + 1);
+      }
+      return;
     }
-    setArchiveOpen(open);
+    if (mailOpen) setMailboxOpen(false);
+    if (tasksOpen) setTaskListOpen(false);
+    if (archiveOpen) return;
+    archiveFromAppRef.current = true;
+    router.push(`/c/${selectedId}/${ARCHIVE_SEGMENT}`);
   }
 
   function markArchived(chatId: string, archived: boolean) {
@@ -589,7 +609,15 @@ export default function ChatPanel() {
   }, []);
 
   useEffect(() => {
-    const { expertId: urlExpert, chatId: urlChat } = parsePath(pathname);
+    const { expertId: urlExpert, chatId: urlChat, archive } = parsePath(pathname);
+    if (archive) {
+      // The archive covers the open chat without leaving it, so a streaming reply goes on.
+      if (urlExpert && urlExpert !== selectedId) {
+        setSelectedId(urlExpert);
+        rememberExpert(urlExpert);
+      }
+      return;
+    }
     if (busy && streamRef.current.chatId && streamRef.current.chatId !== urlChat) {
       streamRef.current = { id: streamRef.current.id + 1, chatId: null };
       setBusy(false);
@@ -620,6 +648,7 @@ export default function ChatPanel() {
       .then(async (data: { chats: ChatMeta[] }) => {
         if (cancelled) return;
         setChats(data.chats);
+        if (parsePath(pathname).archive) return;
 
         const { chatId: urlChat, expertId: urlExpert } = parsePath(pathname);
         if (urlChat && data.chats.find((c) => c.id === urlChat)) return;
@@ -1510,9 +1539,9 @@ export default function ChatPanel() {
         <ArchiveView
           expertName={activeExpert.name}
           chats={chats}
-          onOpen={(chatId) => { setArchiveOpen(false); router.push(buildPath(activeExpert.id, chatId)); }}
+          onOpen={(chatId) => router.push(buildPath(activeExpert.id, chatId))}
           onRestore={(chatId) => void archiveChatAction(chatId, false)}
-          onClose={() => setArchiveOpen(false)}
+          onClose={() => setArchiveListOpen(false)}
           menu={menuButton}
         />
       ) : (

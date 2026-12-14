@@ -26,7 +26,7 @@ export interface ChatMessage {
 
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 export const EFFORT_VALUES: readonly Effort[] = ["low", "medium", "high", "xhigh", "max"] as const;
-export const DEFAULT_EFFORT: Effort = "xhigh";
+export const DEFAULT_EFFORT: Effort = "high";
 
 export interface ChatMeta {
   id: string;

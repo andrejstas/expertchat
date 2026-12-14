@@ -424,7 +424,7 @@ export default function ChatPanel() {
   // Multi-chat state
   const [chats, setChats] = useState<ChatMeta[]>([]);
   const [currentChatId, setCurrentChatId] = useState<string | null>(initialChatId);
-  const [currentEffort, setCurrentEffort] = useState<Effort>("xhigh");
+  const [currentEffort, setCurrentEffort] = useState<Effort>("high");
   const [chatsRefresh, setChatsRefresh] = useState(0);
 
   // ↑/↓ history navigation
@@ -724,7 +724,7 @@ export default function ChatPanel() {
       messageCacheRef.current.set(chatId, loaded);
       setMessages(loaded);
       setCurrentChatId(chatId);
-      setCurrentEffort(chat.effort ?? "xhigh");
+      setCurrentEffort(chat.effort ?? "high");
       rememberChat(expertId, chatId);
       if (!cached) {
         setHistoryIndex(-1);
@@ -748,7 +748,7 @@ export default function ChatPanel() {
     const meta: ChatMeta = await r.json();
     setMessages([]);
     setCurrentChatId(meta.id);
-    setCurrentEffort(meta.effort ?? "xhigh");
+    setCurrentEffort(meta.effort ?? "high");
     rememberChat(expertId, meta.id);
     setHistoryIndex(-1);
     setChatsRefresh((k) => k + 1);

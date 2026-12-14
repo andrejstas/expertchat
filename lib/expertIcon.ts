@@ -13,6 +13,15 @@ const GRADIENTS: Record<ReturnType<typeof expertColor>, [string, string]> = {
   cyan: ["#22d3ee", "#0891b2"],
   blue: ["#60a5fa", "#2563eb"],
   pink: ["#f472b6", "#db2777"],
+  red: ["#f87171", "#dc2626"],
+  yellow: ["#facc15", "#ca8a04"],
+  green: ["#4ade80", "#16a34a"],
+  indigo: ["#818cf8", "#4f46e5"],
+  purple: ["#c084fc", "#9333ea"],
+  slate: ["#94a3b8", "#475569"],
+  stone: ["#a8a29e", "#57534e"],
+  brown: ["#c19a6b", "#85593a"],
+  olive: ["#b0b45e", "#6f7330"],
 };
 
 function escapeXml(s: string): string {

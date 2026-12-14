@@ -28,7 +28,7 @@ Optional frontmatter:
 - `model: <model-id>` — override the model for this expert only. Default: the global model picked in the chat header (stored in `.settings.json`). Leave it out unless the expert genuinely needs a different model.
 - `memoryDir: <path>` — custom memory location. Default: `data/memory/<id>/`. Relative paths resolve from the `data/experts/` folder.
 - `tools: [name, ...]` — MCP servers this expert may use: the built-in `db` (its own tables in `data/db.sqlite`), the built-in `experts` (reads and, after approval, edits other experts; only for the Expert Auditor) or servers from `data/mcp.json` (see the README). Give only what the expert's job needs; leave it out for a purely conversational expert. Every expert gets the built-in `mail` (messages to other experts) without listing it.
-- `color: <name>` — the expert's colour: avatar background, accents, tab icon. One of `emerald`, `amber`, `rose`, `sky`, `orange`, `teal`, `fuchsia`, `lime`, `cyan`, `blue`, `pink`; give every expert a different one. The "+" dialog picks one no other expert has; without it, the colour comes from the id and can repeat.
+- `color: <name>` — the expert's colour: avatar background, accents, tab icon. One of the 20 in `PALETTE` (`lib/expertColor.ts`: `red`, `orange`, `amber`, `yellow`, `lime`, `green`, `emerald`, `teal`, `cyan`, `sky`, `blue`, `indigo`, `purple`, `fuchsia`, `pink`, `rose`, `slate`, `stone`, `brown`, `olive`); give every expert a different one. The "+" dialog picks one no other expert has; without it, the colour comes from the id and can repeat.
 
 ## 3. System prompt structure
 
@@ -81,5 +81,6 @@ Before considering the expert done:
 ## 6. Ongoing maintenance
 
 - The expert's system prompt is the **fastest lever** for behaviour change. Tighten/loosen rules here when the expert behaves wrong.
+- The pencil next to the expert's name in the chat header opens **Edit expert**: name, description, colour, tools and the instructions. It keeps the rest of the frontmatter (`model`, `memoryDir`) and refuses to save when the file changed since it was opened. The model is set with the model pill.
 - The memory writing rules ("read freely, write rarely") live in `lib/sharedPrompt.ts:formatMemorySection` and apply to all experts uniformly. Don't duplicate those rules in the expert prompt.
 - Your own rules for every expert (tone, language, conventions) go in `data/shared.md`, added to each system prompt right after the expert's own prompt (which wins where they differ). Don't copy them into expert prompts; keep the file short, every expert reads it on every message. Optional: no file, nothing added.

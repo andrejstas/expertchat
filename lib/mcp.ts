@@ -85,6 +85,14 @@ async function loadRegistry(): Promise<Record<string, ServerConfig>> {
   return servers as Record<string, ServerConfig>;
 }
 
+// What an expert's `tools:` can list (built-in servers and data/mcp.json), and the ones every expert gets.
+export async function toolChoices(): Promise<{ optional: string[]; alwaysOn: string[] }> {
+  const registry = await loadRegistry();
+  const optional = [...new Set([...Object.keys(BUILTIN_SERVERS), ...Object.keys(registry)])]
+    .filter((name) => !ALWAYS_ON.includes(name));
+  return { optional, alwaysOn: ALWAYS_ON };
+}
+
 export async function mcpForExpert(expertId: string, toolNames: string[]): Promise<ExpertMcp> {
   const names = [...new Set([...ALWAYS_ON, ...toolNames])];
   const registry = await loadRegistry();

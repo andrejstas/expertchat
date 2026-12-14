@@ -28,7 +28,7 @@ app/
     chat/                 # streaming chat endpoint (NDJSON: text, thinking_delta, tool_use, tool_result, error)
     chats/                # CRUD for saved chats (per-expert)
       list, get, create, append, edit, rename, delete, search, effort, archive
-    experts/              # expert listing; draft (Claude writes prompt from a brief), create
+    experts/              # expert listing; draft (Claude writes prompt from a brief), create; edit (GET fields + file hash, PUT with hash: 409 when changed meanwhile)
     memory/
       list, file, search  # memory inventory + per-file GET/PUT (archived/* refused; readonly/* editable by the user) + full-text search
     db/
@@ -66,13 +66,14 @@ components/
   ModelPill.tsx           # model dropdown (preset list + custom id input)
   ChangesList.tsx         # "Memory changes" card under a reply: per-file +/− rows, click for the diff
   NewExpertDialog.tsx     # "+" next to Experts: brief → Claude draft → review → create
+  EditExpertDialog.tsx    # pencil next to the expert's name in the chat header: name, description, colour, tools, instructions
 
 lib/
   claude-cli.ts           # spawns `claude -p` (stream-json mode, with --strict-mcp-config)
-  experts.ts              # loadExpert, listExperts, loadMemoryInventory
+  experts.ts              # loadExpert, listExperts, loadMemoryInventory; readExpertForEdit / updateExpert (rewrites the edited frontmatter fields, keeps the rest)
   chats.ts                # multi-chat persistence (jsonl per chat) + per-chat effort
   attachments.ts          # save/delete attachments under chats/<expert>/<chatId>.attachments/
-  expertColor.ts          # palette (11 colours, violet excluded): frontmatter `color:`, else derived from the id
+  expertColor.ts          # palette (20 colours, violet excluded; brown/olive defined in tailwind.config.ts): frontmatter `color:`, else derived from the id
   models.ts               # model dropdown options + defaults (client-safe)
   expertId.ts             # expert id validation + slugify (client-safe)
   settings.ts             # .settings.json read/write

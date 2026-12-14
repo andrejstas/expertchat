@@ -1,9 +1,11 @@
 import fs from "node:fs/promises";
+import crypto from "node:crypto";
 import path from "node:path";
 import matter from "gray-matter";
 import { getSettings } from "./settings";
 import { isValidExpertId } from "./expertId";
 import { PALETTE, expertColor, isExpertColor } from "./expertColor";
+import { toolChoices } from "./mcp";
 import { EXPERTS_DIR, MEMORY_DIR } from "./dataDir";
 import type { ExpertConfig, MemoryCategory, MemoryFile } from "./types";
 
@@ -196,4 +198,65 @@ export async function createExpert(opts: {
     `---\npinned: true\n---\n\n# Profile\n\n- (facts about the user relevant to ${opts.name})\n`,
     { encoding: "utf-8", flag: "wx" },
   ).catch(() => {});
+}
+
+export interface EditableExpert {
+  name: string;
+  description: string;
+  color: string | null;
+  tools: string[];
+  systemPrompt: string;
+}
+
+function fileHash(raw: string): string {
+  return crypto.createHash("sha256").update(raw).digest("hex");
+}
+
+// The fields the edit dialog changes, plus the hash of the file it was read from.
+export async function readExpertForEdit(id: string): Promise<EditableExpert & { hash: string }> {
+  if (!isValidExpertId(id)) throw new Error("invalid expert id");
+  const raw = await fs.readFile(path.join(EXPERTS_DIR, `${id}.md`), "utf-8");
+  const e = await loadExpert(id);
+  return {
+    name: e.name, description: e.description, color: e.color, tools: e.toolServers,
+    systemPrompt: e.systemPrompt, hash: fileHash(raw),
+  };
+}
+
+export class ExpertConflictError extends Error {}
+
+// Rewrites the expert's file with the edited fields; other frontmatter (model, memoryDir, …) is kept.
+// Refuses when the file changed since it was read (e.g. the Expert Auditor edited it meanwhile).
+export async function updateExpert(id: string, input: EditableExpert, baseHash: string): Promise<void> {
+  if (!isValidExpertId(id)) throw new Error("invalid expert id");
+  const name = input.name.trim();
+  const description = input.description.replace(/\s*\n\s*/g, " ").trim();
+  const systemPrompt = input.systemPrompt.trim();
+  if (!name || /\n/.test(name)) throw new Error("Name is required and must be one line.");
+  if (!description) throw new Error("Description is required.");
+  if (!systemPrompt) throw new Error("Instructions are required.");
+  if (input.color !== null && !isExpertColor(input.color)) throw new Error(`Colour must be one of ${PALETTE.join(", ")}.`);
+
+  const file = path.join(EXPERTS_DIR, `${id}.md`);
+  const raw = await fs.readFile(file, "utf-8");
+  if (fileHash(raw) !== baseHash) throw new ExpertConflictError("The expert was changed since you opened it. Reopen it and edit again.");
+
+  const parsed = matter(raw);
+  const { optional } = await toolChoices();
+  const allowed = new Set([...optional, ...parseToolServers(id, parsed.data.tools)]);
+  const tools = [...new Set(input.tools)];
+  const unknown = tools.filter((t) => !allowed.has(t));
+  if (unknown.length) throw new Error(`Unknown tools: ${unknown.join(", ")}.`);
+
+  // A copy: gray-matter caches parsed files and hands out the same data object.
+  const data: Record<string, unknown> = { ...parsed.data, name, description };
+  if (input.color) data.color = input.color; else delete data.color;
+  if (tools.length) data.tools = tools; else delete data.tools;
+
+  const out = matter.stringify(`\n${systemPrompt}\n`, data, { lineWidth: -1, flowLevel: 1 } as any);
+  const check = matter(out, {} as any).data;
+  if (check.name !== name || check.description !== description) throw new Error("Could not write the frontmatter safely.");
+  const tmp = `${file}.${process.pid}.tmp`;
+  await fs.writeFile(tmp, out, "utf-8");
+  await fs.rename(tmp, file);
 }

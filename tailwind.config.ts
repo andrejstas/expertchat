@@ -31,6 +31,9 @@ const config: Config = {
           950: "#140f24",
           975: "#100b1e",
         },
+        // Expert colours that Tailwind doesn't have (lib/expertColor.ts uses 300 and 500).
+        brown: { 300: "#d4b896", 400: "#c19a6b", 500: "#a47148", 600: "#85593a" },
+        olive: { 300: "#c9cc8a", 400: "#b0b45e", 500: "#8f9440", 600: "#6f7330" },
         accent: {
           50:  "#f5f0ff",
           100: "#ede5ff",

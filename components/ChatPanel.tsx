@@ -8,7 +8,8 @@ import type { Activity } from "./MessageActivity";
 import type { LiveState, Stage } from "./LiveStatus";
 import MemoryPanel from "./MemoryPanel";
 import SearchPalette from "./SearchPalette";
-import { expertColorClasses } from "@/lib/expertColor";
+import { expertColor, expertColorClasses, type ExpertColor } from "@/lib/expertColor";
+import EditExpertDialog from "./EditExpertDialog";
 import { ExpertColorsProvider } from "./ExpertColors";
 import { ExpertAvatar } from "./ExpertAvatar";
 import ModelPill from "./ModelPill";
@@ -418,6 +419,7 @@ export default function ChatPanel() {
   const [memoryRefreshKey, setMemoryRefreshKey] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
   const [newExpertOpen, setNewExpertOpen] = useState(false);
+  const [editExpertOpen, setEditExpertOpen] = useState(false);
 
   // Multi-chat state
   const [chats, setChats] = useState<ChatMeta[]>([]);
@@ -437,7 +439,7 @@ export default function ChatPanel() {
   const [pending, setPending] = useState<PendingFile[]>([]);
   const [queue, setQueue] = useState<QueuedMsg[]>([]);
   const [dragOver, setDragOver] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ msg: string; kind: "error" | "success" } | null>(null);
   const [mailOpen, setMailOpen] = useState(false);
   const [tasksOpen, setTasksOpen] = useState(false);
   const archiveOpen = parsePath(pathname).archive;
@@ -559,8 +561,11 @@ export default function ChatPanel() {
 
   // Next.js adds the new page's icon link on client navigation but leaves the old
   // one in <head>, so the tab can keep the previous expert's favicon.
+  const selectedExpert = experts.find((e) => e.id === selectedId);
+  // Changes when the icon's colour or initials do, so the browser doesn't keep a cached icon.
+  const iconVersion = selectedExpert ? encodeURIComponent(`${selectedExpert.color ?? ""}-${selectedExpert.name}`) : "";
   useEffect(() => {
-    const href = selectedId ? `/api/expert-icon/${selectedId}` : "/icon.svg";
+    const href = selectedId ? `/api/expert-icon/${selectedId}?v=${iconVersion}` : "/icon.svg";
     const sync = () => {
       document.querySelectorAll('link[rel="icon"]').forEach((l) => {
         if (l.getAttribute("href") !== href) l.setAttribute("href", href);
@@ -570,7 +575,12 @@ export default function ChatPanel() {
     const observer = new MutationObserver(sync);
     observer.observe(document.head, { childList: true });
     return () => observer.disconnect();
-  }, [selectedId]);
+  }, [selectedId, iconVersion]);
+
+  // The page's metadata sets the title on navigation; this keeps it right after a rename.
+  useEffect(() => {
+    if (selectedExpert) document.title = selectedExpert.name;
+  }, [selectedExpert?.name]);
 
   useEffect(() => {
     fetch("/api/experts")
@@ -1153,9 +1163,10 @@ export default function ChatPanel() {
 
   // ===== Attachments =====
 
-  function showToast(msg: string) {
-    setToast(msg);
-    setTimeout(() => setToast((t) => (t === msg ? null : t)), 4000);
+  function showToast(msg: string, kind: "error" | "success" = "error") {
+    const shown = { msg, kind };
+    setToast(shown);
+    setTimeout(() => setToast((t) => (t === shown ? null : t)), kind === "success" ? 2500 : 4000);
   }
 
   function addFiles(files: FileList | File[]) {
@@ -1420,6 +1431,17 @@ export default function ChatPanel() {
     if (s) setExperts((list) => list.map((e) => (e.modelOverride ? e : { ...e, model: s.expertModel })));
   }
 
+  async function handleExpertSaved() {
+    setEditExpertOpen(false);
+    showToast("Expert saved", "success");
+    try {
+      const list: Expert[] = await (await fetch("/api/experts")).json();
+      setExperts(list);
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
   async function handleExpertCreated(id: string) {
     setNewExpertOpen(false);
     try {
@@ -1564,7 +1586,20 @@ export default function ChatPanel() {
                   textSizeClass="text-[11.5px]"
                 />
                 <div className="min-w-0 text-[15px] leading-tight">
-                  <div className="font-medium text-ink-100 truncate">{activeExpert.name}</div>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="font-medium text-ink-100 truncate">{activeExpert.name}</div>
+                    <button
+                      onClick={() => setEditExpertOpen(true)}
+                      aria-label="Edit expert"
+                      title="Edit expert"
+                      className="shrink-0 p-1 -m-0.5 rounded text-ink-500 hover:text-ink-100 hover:bg-ink-900 transition"
+                    >
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                      </svg>
+                    </button>
+                  </div>
                   <div className="hidden md:block text-[11px] text-ink-500 mt-0.5">
                     Talking to expert
                   </div>
@@ -1838,6 +1873,20 @@ export default function ChatPanel() {
           experts={experts}
         />
 
+        {editExpertOpen && activeExpert && (
+          <EditExpertDialog
+            expertId={activeExpert.id}
+            takenColors={experts.reduce<Partial<Record<ExpertColor, string[]>>>((acc, e) => {
+              if (e.id === activeExpert.id) return acc;
+              const c = expertColor(e.id, e.color);
+              (acc[c] ??= []).push(e.name);
+              return acc;
+            }, {})}
+            onClose={() => setEditExpertOpen(false)}
+            onSaved={handleExpertSaved}
+          />
+        )}
+
         <NewExpertDialog
           isOpen={newExpertOpen}
           onClose={() => setNewExpertOpen(false)}
@@ -1845,8 +1894,20 @@ export default function ChatPanel() {
         />
 
         {toast && (
-          <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[92vw] bg-rose-500/90 text-white text-[12.5px] font-medium px-4 py-2 rounded-lg shadow-elev-3 animate-fade-up backdrop-blur-sm">
-            {toast}
+          <div
+            role="status"
+            className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[92vw] text-[12.5px] font-medium px-4 py-2 rounded-lg shadow-elev-3 animate-fade-up backdrop-blur-sm ${
+              toast.kind === "success"
+                ? "flex items-center gap-2 bg-ink-900/95 border border-emerald-500/40 text-ink-100"
+                : "bg-rose-500/90 text-white"
+            }`}
+          >
+            {toast.kind === "success" && (
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-400 shrink-0">
+                <path d="M20 6 9 17l-5-5" />
+              </svg>
+            )}
+            {toast.msg}
           </div>
         )}
       </div>

@@ -241,7 +241,6 @@ export interface ChatMeta {
   archivedAt?: string;
 }
 
-const TOKEN_BUDGET = 50_000;
 const STORAGE_LAST_EXPERT = "expert-chat:lastExpert";
 const STORAGE_LAST_CHAT_PREFIX = "expert-chat:lastChat:";
 
@@ -1467,12 +1466,6 @@ export default function ChatPanel() {
   const memoryHostExpert = expertById(selectedId);
 
   const tokenCount = estimateTokens(messages);
-  const tokenPct = Math.min(100, Math.round((tokenCount / TOKEN_BUDGET) * 100));
-  const tokenBarColor =
-    tokenPct < 30 ? "bg-emerald-500"
-    : tokenPct < 60 ? "bg-accent-500"
-    : tokenPct < 80 ? "bg-amber-500"
-    : "bg-rose-500";
 
   const currentChat = chats.find((c) => c.id === currentChatId) ?? null;
   const menuButton = <MenuButton onClick={() => setNavOpen(true)} dot={mailSummary.newCount > 0 || tasksDue > 0} />;
@@ -1722,16 +1715,6 @@ export default function ChatPanel() {
                 Drop files to attach (PNG / JPG / WebP / GIF / PDF / TXT, max 5 MB each)
               </div>
             )}
-            {/* token progress bar */}
-            <div
-              className="h-[3px] mb-2.5 rounded-full bg-ink-850 overflow-hidden"
-              title={`${tokenCount.toLocaleString()} / ${TOKEN_BUDGET.toLocaleString()} tokens · ${messages.length} msgs`}
-            >
-              <div
-                className={`h-full ${tokenBarColor} transition-all duration-300`}
-                style={{ width: `${tokenPct}%` }}
-              />
-            </div>
             <div className="relative flex items-end gap-2 bg-ink-900 border border-ink-800 rounded-2xl px-3.5 py-2.5 focus-within:border-accent-500/50 focus-within:ring-4 focus-within:ring-accent-500/10 shadow-elev-3 transition-all duration-200">
               <textarea
                 ref={inputRef}

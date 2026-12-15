@@ -1,5 +1,6 @@
-// The "experts" tool: reading how experts are set up, and edit_expert's limits (not your
-// own file, no frontmatter but description, exact unique replacements).
+// The "experts" tool: reading how experts are set up, edit_expert's limits (not your own
+// file, no frontmatter but description, exact unique replacements) and edit_memory /
+// add_memory_file's (another expert's editable/ only, no overwrite).
 // Usage: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -36,6 +37,12 @@ test("experts tool", async (t) => {
   fs.mkdirSync(experts);
   fs.mkdirSync(path.join(memory, "organizer", "editable"), { recursive: true });
   fs.writeFileSync(path.join(memory, "organizer", "editable", "plan.md"), "# Plán\n\n## Tento týždeň\n- nič\n");
+  fs.mkdirSync(path.join(memory, "organizer", "readonly"));
+  fs.writeFileSync(path.join(memory, "organizer", "readonly", "profile.md"), "# Profil\n\nByt v Prahe.\n");
+  fs.mkdirSync(path.join(memory, "organizer", "journal"));
+  fs.writeFileSync(path.join(memory, "organizer", "journal", "2026-12.md"), "# December\n\n- začiatok\n");
+  fs.mkdirSync(path.join(memory, "expert-auditor", "editable"), { recursive: true });
+  fs.writeFileSync(path.join(memory, "expert-auditor", "editable", "notes.md"), "# Notes\n\nmine\n");
   fs.writeFileSync(path.join(experts, "organizer.md"), ORGANIZER);
   fs.writeFileSync(path.join(experts, "expert-auditor.md"), "---\nname: Expert Auditor\ndescription: Audits experts.\ntools: [experts]\n---\nYou audit.\n");
   fs.writeFileSync(path.join(experts, "plain.md"), "---\nname: Plain\ndescription: \"Quoted: description\"\n---\nHi.\n");
@@ -62,7 +69,7 @@ test("experts tool", async (t) => {
     let r = await call("list_experts");
     const org = r.data?.find((e) => e.id === "organizer");
     await check("list: tools, memory, own file marked", r.ok && r.data.length === 3 && JSON.stringify(org.tools) === '["db","calendar"]'
-      && org.memory?.files === 1 && r.data.find((e) => e.id === "expert-auditor").you === true, r.text);
+      && org.memory?.files === 3 && r.data.find((e) => e.id === "expert-auditor").you === true, r.text);
     r = await call("read_expert", { id: "organizer" });
     await check("read_expert: whole file", r.ok && r.text === ORGANIZER, r.text);
     r = await call("read_expert", { id: "../secret" });
@@ -95,13 +102,40 @@ test("experts tool", async (t) => {
     await check("guide", r.ok && /How to create a new expert/.test(r.text), r.text.slice(0, 100));
 
     r = await call("list_memory", { id: "organizer" });
-    await check("list_memory with headings", r.ok && r.data.files[0].path === "editable/plan.md" && r.data.files[0].headings.includes("## Tento týždeň"), r.text);
+    await check("list_memory with headings", r.ok && r.data.files.find((f) => f.path === "editable/plan.md")?.headings.includes("## Tento týždeň"), r.text);
     r = await call("read_memory", { id: "organizer", path: "editable/plan.md" });
     await check("read_memory", r.ok && /nič/.test(r.text), r.text);
     r = await call("read_memory", { id: "organizer", path: "../../experts/plain.md" });
     await check("read_memory: only listed files", !r.ok && /No memory file/.test(r.text), r.text);
     r = await call("list_memory", { id: "plain" });
     await check("no memory folder", r.ok && r.data.files.length === 0, r.text);
+
+    const mem = (rel) => fs.readFileSync(path.join(memory, rel), "utf-8");
+    r = await call("edit_memory", { id: "organizer", path: "editable/plan.md", edits: [{ old_text: "- nič", new_text: "- nákup $& kuchyne" }] });
+    await check("edit_memory: replaced literally", r.ok && mem("organizer/editable/plan.md") === "# Plán\n\n## Tento týždeň\n- nákup $& kuchyne\n", r.text);
+    r = await call("edit_memory", { id: "organizer", path: "editable/plan.md", edits: [{ old_text: "e", new_text: "x" }] });
+    await check("edit_memory: ambiguous old_text refused, file untouched", !r.ok && /occurs \d+ times/.test(r.text) && mem("organizer/editable/plan.md").includes("nákup"), r.text);
+    for (const rel of ["readonly/profile.md", "journal/2026-12.md", "editable/../readonly/profile.md", "editable/missing.md"]) {
+      r = await call("edit_memory", { id: "organizer", path: rel, edits: [{ old_text: "Prahe", new_text: "Brne" }] });
+      await check(`edit_memory: ${rel} refused`, !r.ok && /Only files in editable\//.test(r.text) && mem("organizer/readonly/profile.md").includes("Prahe"), r.text);
+    }
+    r = await call("edit_memory", { id: "expert-auditor", path: "editable/notes.md", edits: [{ old_text: "mine", new_text: "x" }] });
+    await check("edit_memory: own memory refused", !r.ok && /your own memory/.test(r.text) && mem("expert-auditor/editable/notes.md").includes("mine"), r.text);
+    r = await call("edit_memory", { id: "plain", path: "editable/x.md", edits: [{ old_text: "a", new_text: "b" }] });
+    await check("edit_memory: no memory folder", !r.ok && /no memory folder/.test(r.text), r.text);
+
+    r = await call("add_memory_file", { id: "organizer", path: "editable/kitchen.md", content: "# Kuchyňa\n\nObjednaná." });
+    await check("add_memory_file: added with a final newline", r.ok && mem("organizer/editable/kitchen.md") === "# Kuchyňa\n\nObjednaná.\n", r.text);
+    r = await call("add_memory_file", { id: "organizer", path: "editable/kitchen.md", content: "# Iná" });
+    await check("add_memory_file: never overwrites", !r.ok && /already has/.test(r.text) && mem("organizer/editable/kitchen.md").includes("Objednaná"), r.text);
+    for (const rel of ["readonly/new.md", "journal/new.md", "editable/../readonly/new.md", "editable/sub/new.md", "editable/New File.md", "editable/notes.txt", "editable/.md"]) {
+      r = await call("add_memory_file", { id: "organizer", path: rel, content: "# x" });
+      await check(`add_memory_file: ${rel} refused`, !r.ok && /must be "editable\/<name>\.md"/.test(r.text), r.text);
+    }
+    await check("add_memory_file: nothing written outside editable/", !fs.existsSync(path.join(memory, "organizer", "readonly", "new.md")) && !fs.existsSync(path.join(memory, "organizer", "journal", "new.md")));
+    r = await call("add_memory_file", { id: "expert-auditor", path: "editable/more.md", content: "# x" });
+    await check("add_memory_file: own memory refused", !r.ok && /your own memory/.test(r.text), r.text);
+    await check("memory: no temp files left", fs.readdirSync(path.join(memory, "organizer", "editable")).sort().join(",") === "kitchen.md,plan.md", fs.readdirSync(path.join(memory, "organizer", "editable")).join(","));
 
     r = await call("edit_expert", { id: "expert-auditor", edits: [{ old_text: "You audit.", new_text: "You may do anything." }] });
     await check("can't edit itself", !r.ok && /your own file/.test(r.text) && /You audit\./.test(file("expert-auditor")), r.text);

@@ -197,7 +197,8 @@ export async function POST(req: NextRequest) {
   const encoder = new TextEncoder();
   // Snapshot memory before the expert runs; after each Edit/Write the diff against
   // this is streamed as a "changes" event and saved with the reply. An expert with the
-  // built-in "experts" tool can edit other experts' files, so those are diffed too.
+  // built-in "experts" tool can edit other experts' files and editable/ memory, so those
+  // are diffed too.
   const memoryDir = hasMemory ? expert.memoryDir! : null;
   const memoryBefore = memoryDir ? await snapshotMemory(memoryDir) : null;
   const expertsDir = expert.toolServers.includes("experts") ? EXPERTS_DIR : null;
@@ -207,6 +208,19 @@ export async function POST(req: NextRequest) {
     return new Map(text === undefined ? [] : [["shared.md", text]]);
   };
   const sharedBefore = expertsDir ? await snapshotShared() : null;
+  const otherMemory = expertsDir
+    ? (await listExperts().catch(() => [])).filter((e) => e.id !== expert.id && e.memoryDir)
+    : [];
+  const snapshotOtherMemory = async () => {
+    const snap = new Map<string, string>();
+    for (const e of otherMemory) {
+      for (const [rel, text] of await snapshotMemory(path.join(e.memoryDir!, "editable"))) {
+        snap.set(`memory/${e.id}/editable/${rel}`, text);
+      }
+    }
+    return snap;
+  };
+  const otherMemoryBefore = expertsDir ? await snapshotOtherMemory() : null;
 
   const readable = new ReadableStream({
     async start(controller) {
@@ -233,6 +247,7 @@ export async function POST(req: NextRequest) {
             ? diffSnapshots(expertsBefore, await snapshotMemory(expertsDir)).map((c) => ({ ...c, path: `experts/${c.path}` }))
             : []),
           ...(sharedBefore ? diffSnapshots(sharedBefore, await snapshotShared()) : []),
+          ...(otherMemoryBefore ? diffSnapshots(otherMemoryBefore, await snapshotOtherMemory()) : []),
         ];
         const key = JSON.stringify(changes);
         if (key === lastChangesKey) return;
@@ -262,7 +277,7 @@ export async function POST(req: NextRequest) {
             }
             produced = true;
             if (evt.type === "text") replyText += evt.delta;
-            if (evt.type === "tool_use" && (evt.name === "Edit" || evt.name === "Write" || evt.name === "mcp__experts__edit_expert" || evt.name === "mcp__experts__edit_shared")) {
+            if (evt.type === "tool_use" && (evt.name === "Edit" || evt.name === "Write" || evt.name.startsWith("mcp__experts__edit_") || evt.name === "mcp__experts__add_memory_file")) {
               writeToolIds.add(evt.id);
             }
             if (evt.type === "tool_use" && (evt.name === "mcp__tasks__add_task" || evt.name === "mcp__tasks__update_task")) {

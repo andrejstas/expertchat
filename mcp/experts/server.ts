@@ -1,8 +1,10 @@
 // Built-in "experts" MCP server, for the Expert Auditor: how every expert is set up (its
 // file, memory, and what the app adds to every prompt), edit_expert to change another
-// expert's prompt text or description, and edit_shared for data/shared.md (the user's rules
-// for every expert), both after the user approved the change. Frontmatter other than
-// description (tools, model, memory location) and the caller's own file can't be changed. Self-contained (relative .ts imports): Node runs it directly.
+// expert's prompt text or description, edit_memory / add_memory_file for another expert's
+// editable/ memory, and edit_shared for data/shared.md (the user's rules for every expert),
+// all after the user approved the change. Frontmatter other than description (tools, model,
+// memory location), the caller's own file and memory outside editable/ can't be changed.
+// Self-contained (relative .ts imports): Node runs it directly.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,6 +35,7 @@ const SHARED_RULES = process.env.EXPERT_CHAT_SHARED_RULES ?? "";
 const GUIDE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "docs", "creating-experts.md");
 const EXPERT_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const CATEGORIES = ["readonly", "editable", "journal", "archived"];
+const MEMORY_FILE_NAME = /^[a-z0-9][a-z0-9._-]*\.md$/;
 
 if (!EXPERT_ID.test(SELF) || !EXPERTS_DIR || !MEMORY_DIR) {
   console.error("experts server: EXPERT_CHAT_EXPERT_ID, EXPERT_CHAT_EXPERTS_DIR and EXPERT_CHAT_MEMORY_DIR are required");
@@ -54,6 +57,12 @@ function tool<A>(fn: (args: A) => unknown) {
       return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
     }
   };
+}
+
+function writeAtomic(file: string, text: string) {
+  const tmp = `${file}.tmp-${process.pid}`;
+  fs.writeFileSync(tmp, text, "utf-8");
+  fs.renameSync(tmp, file);
 }
 
 function expertIds(): string[] {
@@ -187,9 +196,9 @@ ${TASKS_INSTRUCTIONS}
 ${DB_INSTRUCTIONS}`;
 }
 
-const INSTRUCTIONS = `How the experts in this app are set up, for auditing them: list_experts, read_expert (the whole file), read_shared_rules (what the app adds to every expert's prompt, including the user's data/shared.md, plus the mail, tasks and db tools' instructions), read_guide (the guide for writing experts), list_memory / read_memory (an expert's memory, read only).
+const INSTRUCTIONS = `How the experts in this app are set up, for auditing them: list_experts, read_expert (the whole file), read_shared_rules (what the app adds to every expert's prompt, including the user's data/shared.md, plus the mail, tasks and db tools' instructions), read_guide (the guide for writing experts), list_memory / read_memory (an expert's memory).
 
-edit_expert changes another expert's prompt text (exact text replacements) or its description; edit_shared changes data/shared.md, the user's rules added to every expert's prompt (a rule several experts repeat belongs there, and then out of their prompts). Only after the user approved that exact change: show what changes, the old text and the new text in your reply, then wait. Never in the same turn as the proposal unless the user asked you to make it as it is. Keep data/shared.md short: every expert reads it on every message. You can't change your own file, the frontmatter besides description (tools, model, memory location), the app's own sections or the guide: propose those to the user.`;
+edit_expert changes another expert's prompt text (exact text replacements) or its description; edit_memory / add_memory_file change or add another expert's memory file in editable/ (its current facts; readonly/ is the user's, journal/ is a record of what happened, archived/ is closed): e.g. a fact that's out of date, contradicts another expert's, or belongs to another expert. edit_shared changes data/shared.md, the user's rules added to every expert's prompt (a rule several experts repeat belongs there, and then out of their prompts). Only after the user approved that exact change: show what changes, the old text and the new text in your reply, then wait. Never in the same turn as the proposal unless the user asked you to make it as it is. Keep data/shared.md short: every expert reads it on every message. You can't change your own file (your own memory you change with your usual tools, under the memory rules), the frontmatter besides description (tools, model, memory location), the app's own sections or the guide: propose those to the user.`;
 
 const server = new McpServer({ name: "expert-chat-experts", version: "1.0.0" }, { instructions: INSTRUCTIONS });
 
@@ -243,7 +252,7 @@ server.registerTool(
 
 server.registerTool(
   "read_memory",
-  { description: "One memory file of an expert, e.g. editable/situation.md (path from list_memory). Read only.", inputSchema: { id: z.string(), path: z.string() } },
+  { description: "One memory file of an expert, e.g. editable/situation.md (path from list_memory).", inputSchema: { id: z.string(), path: z.string() } },
   tool(({ id, path: rel }: { id: string; path: string }) => {
     const dir = memoryDirOf(id, readExpert(id).data);
     if (!dir) throw new UserError(`${id} has no memory folder.`);
@@ -310,10 +319,68 @@ server.registerTool(
     if (JSON.stringify(restBefore) !== JSON.stringify(restAfter) || !parsed.name || !parsed.description) {
       throw new UserError("The change would alter the frontmatter. Nothing was changed.");
     }
-    const tmp = `${fileOf(id)}.tmp-${process.pid}`;
-    fs.writeFileSync(tmp, next, "utf-8");
-    fs.renameSync(tmp, fileOf(id));
+    writeAtomic(fileOf(id), next);
     return { edited: id, replacements: edits.length, ...(description !== undefined ? { description: parsed.description } : {}) };
+  }),
+);
+
+// Another expert's memory folder, for writing: not the caller's own, and only when it has one.
+function otherMemoryDir(id: string): string {
+  if (id === SELF) throw new UserError("That's your own memory: change it with your usual tools, under the memory rules.");
+  const dir = memoryDirOf(id, readExpert(id).data);
+  if (!dir) throw new UserError(`${id} has no memory folder; the user sets one up.`);
+  return dir;
+}
+
+server.registerTool(
+  "edit_memory",
+  {
+    description:
+      "Change one of another expert's memory files in editable/ (path from list_memory, e.g. editable/situation.md): exact replacements, applied in order; each old_text must occur exactly once in the file as it stands. Only after the user approved this exact change. Not your own memory; not readonly/, journal/ or archived/.",
+    inputSchema: { id: z.string(), path: z.string(), edits: z.array(edit).min(1).max(30) },
+  },
+  tool(({ id, path: rel, edits }: { id: string; path: string; edits: z.infer<typeof edit>[] }) => {
+    const dir = otherMemoryDir(id);
+    const editable = memoryFiles(dir).map((f) => f.path).filter((p) => p.startsWith("editable/"));
+    if (!editable.includes(rel)) {
+      throw new UserError(`Only files in editable/ can be changed. ${id}'s: ${editable.join(", ") || "none"}.`);
+    }
+    const file = path.join(dir, rel);
+    let text = fs.readFileSync(file, "utf-8");
+    edits.forEach((e, i) => {
+      const count = text.split(e.old_text).length - 1;
+      if (count !== 1) {
+        throw new UserError(`edits[${i}]: old_text occurs ${count} times in ${rel}${count ? "; include more of the surrounding text" : ""}. Nothing was changed.`);
+      }
+      text = text.replace(e.old_text, () => e.new_text);
+    });
+    writeAtomic(file, text);
+    return { edited: `${id}/${rel}`, replacements: edits.length };
+  }),
+);
+
+server.registerTool(
+  "add_memory_file",
+  {
+    description:
+      "Add a new memory file to another expert's editable/ folder, e.g. editable/flat-renovation.md (lowercase, .md). Only after the user approved its content. Not your own memory; never replaces an existing file (change that with edit_memory).",
+    inputSchema: {
+      id: z.string(),
+      path: z.string().describe('"editable/<name>.md"'),
+      content: z.string().min(1).describe("the whole file, markdown; start with a # heading"),
+    },
+  },
+  tool(({ id, path: rel, content }: { id: string; path: string; content: string }) => {
+    const dir = otherMemoryDir(id);
+    const [cat, name, ...rest] = rel.split("/");
+    if (cat !== "editable" || !name || rest.length || !MEMORY_FILE_NAME.test(name)) {
+      throw new UserError('The path must be "editable/<name>.md": lowercase letters, digits, dots, dashes or underscores, no subfolders.');
+    }
+    const file = path.join(dir, "editable", name);
+    if (fs.existsSync(file)) throw new UserError(`${id} already has ${rel}; change it with edit_memory.`);
+    fs.mkdirSync(path.join(dir, "editable"), { recursive: true });
+    fs.writeFileSync(file, `${content.trimEnd()}\n`, { encoding: "utf-8", flag: "wx" });
+    return { added: `${id}/${rel}`, chars: content.trim().length };
   }),
 );
 
@@ -339,9 +406,7 @@ server.registerTool(
       text = text.replace(e.old_text, () => e.new_text);
     });
     if (append !== undefined) text = `${text.trimEnd()}${text.trim() ? "\n\n" : ""}${append.trim()}\n`;
-    const tmp = `${SHARED_RULES}.tmp-${process.pid}`;
-    fs.writeFileSync(tmp, text, "utf-8");
-    fs.renameSync(tmp, SHARED_RULES);
+    writeAtomic(SHARED_RULES, text);
     return { edited: "data/shared.md", replacements: edits.length, appended: append !== undefined, chars: text.trim().length };
   }),
 );

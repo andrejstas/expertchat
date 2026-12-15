@@ -1,4 +1,4 @@
-# expert-chat
+# Expert Chat
 
 **Your own team of Claude experts that remember you.**
 

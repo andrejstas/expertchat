@@ -22,6 +22,7 @@ export interface ChatMessage {
   changes?: FileChange[];
   mail?: MailMessage[];
   tasks?: TaskChange[];
+  proposals?: string[];
 }
 
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
@@ -191,7 +192,7 @@ export async function setChatArchived(expertId: string, id: string, archived: bo
 export async function appendMessage(
   expertId: string,
   id: string,
-  msg: { role: "user" | "assistant"; content: string; attachments?: AttachmentRef[]; changes?: FileChange[]; mail?: MailMessage[]; tasks?: TaskChange[] },
+  msg: { role: "user" | "assistant"; content: string; attachments?: AttachmentRef[]; changes?: FileChange[]; mail?: MailMessage[]; tasks?: TaskChange[]; proposals?: string[] },
 ): Promise<void> {
   const dir = await chatsDir(expertId);
   const file = chatFile(dir, id);
@@ -220,6 +221,9 @@ export async function appendMessage(
   }
   if (msg.tasks && msg.tasks.length > 0) {
     lineObj.tasks = msg.tasks;
+  }
+  if (msg.proposals && msg.proposals.length > 0) {
+    lineObj.proposals = msg.proposals;
   }
   const line = JSON.stringify(lineObj);
 

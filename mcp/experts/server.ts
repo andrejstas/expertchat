@@ -1,9 +1,10 @@
 // Built-in "experts" MCP server, for the Expert Auditor: how every expert is set up (its
-// file, memory, and what the app adds to every prompt), edit_expert to change another
+// file, memory, and what the app adds to every prompt), and proposals: edit_expert for another
 // expert's prompt text or description, edit_memory / add_memory_file for another expert's
-// editable/ memory, and edit_shared for data/shared.md (the user's rules for every expert),
-// all after the user approved the change. Frontmatter other than description (tools, model,
-// memory location), the caller's own file and memory outside editable/ can't be changed.
+// editable/ memory, edit_shared for data/shared.md (the user's rules for every expert). It
+// writes none of them: each is stored as a "file" proposal (mcp/proposals) that the app writes only
+// when the user approves it. Frontmatter other than description (tools, model, memory
+// location), the caller's own file and memory outside editable/ can't be proposed.
 // Self-contained (relative .ts imports): Node runs it directly.
 import fs from "node:fs";
 import path from "node:path";
@@ -26,19 +27,21 @@ import { DB_INSTRUCTIONS } from "../db/instructions.ts";
 import { MAIL_INSTRUCTIONS } from "../mail/instructions.ts";
 import { TASKS_INSTRUCTIONS } from "../tasks/instructions.ts";
 import type { ExpertConfig, MailMessage } from "../../lib/types.ts";
+import { filePayload, newProposal, readProposal, saveProposal, type FilePayload, type Proposal } from "../proposals/store.ts";
 
 const SELF = process.env.EXPERT_CHAT_EXPERT_ID ?? "";
 const EXPERTS_DIR = process.env.EXPERT_CHAT_EXPERTS_DIR ?? "";
 const MEMORY_DIR = process.env.EXPERT_CHAT_MEMORY_DIR ?? "";
 const MCP_CONFIG = process.env.EXPERT_CHAT_MCP_CONFIG ?? "";
 const SHARED_RULES = process.env.EXPERT_CHAT_SHARED_RULES ?? "";
+const PROPOSALS_DIR = process.env.EXPERT_CHAT_PROPOSALS_DIR ?? "";
 const GUIDE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "docs", "creating-experts.md");
 const EXPERT_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const CATEGORIES = ["readonly", "editable", "journal", "archived"];
 const MEMORY_FILE_NAME = /^[a-z0-9][a-z0-9._-]*\.md$/;
 
-if (!EXPERT_ID.test(SELF) || !EXPERTS_DIR || !MEMORY_DIR) {
-  console.error("experts server: EXPERT_CHAT_EXPERT_ID, EXPERT_CHAT_EXPERTS_DIR and EXPERT_CHAT_MEMORY_DIR are required");
+if (!EXPERT_ID.test(SELF) || !EXPERTS_DIR || !MEMORY_DIR || !PROPOSALS_DIR) {
+  console.error("experts server: EXPERT_CHAT_EXPERT_ID, EXPERT_CHAT_EXPERTS_DIR, EXPERT_CHAT_MEMORY_DIR and EXPERT_CHAT_PROPOSALS_DIR are required");
   process.exit(1);
 }
 
@@ -57,12 +60,6 @@ function tool<A>(fn: (args: A) => unknown) {
       return { content: [{ type: "text" as const, text: `Error: ${e.message}` }], isError: true };
     }
   };
-}
-
-function writeAtomic(file: string, text: string) {
-  const tmp = `${file}.tmp-${process.pid}`;
-  fs.writeFileSync(tmp, text, "utf-8");
-  fs.renameSync(tmp, file);
 }
 
 function expertIds(): string[] {
@@ -198,7 +195,7 @@ ${DB_INSTRUCTIONS}`;
 
 const INSTRUCTIONS = `How the experts in this app are set up, for auditing them: list_experts, read_expert (the whole file), read_shared_rules (what the app adds to every expert's prompt, including the user's data/shared.md, plus the mail, tasks and db tools' instructions), read_guide (the guide for writing experts), list_memory / read_memory (an expert's memory).
 
-edit_expert changes another expert's prompt text (exact text replacements) or its description; edit_memory / add_memory_file change or add another expert's memory file in editable/ (its current facts; readonly/ is the user's, journal/ is a record of what happened, archived/ is closed): e.g. a fact that's out of date, contradicts another expert's, or belongs to another expert. edit_shared changes data/shared.md, the user's rules added to every expert's prompt (a rule several experts repeat belongs there, and then out of their prompts). Only after the user approved that exact change: show what changes, the old text and the new text in your reply, then wait. Never in the same turn as the proposal unless the user asked you to make it as it is. Keep data/shared.md short: every expert reads it on every message. You can't change your own file (your own memory you change with your usual tools, under the memory rules), the frontmatter besides description (tools, model, memory location), the app's own sections or the guide: propose those to the user.`;
+Changes are proposals: edit_expert (another expert's prompt text or description), edit_memory / add_memory_file (another expert's memory file in editable/, its current facts; readonly/ is the user's, journal/ is a record of what happened, archived/ is closed: e.g. a fact that's out of date, contradicts another expert's, or belongs to another expert) and edit_shared (data/shared.md, the user's rules added to every expert's prompt: a rule several experts repeat belongs there, and then out of their prompts). None of them writes anything. The app shows everything you proposed in a reply as one card under it, with the exact changes, and writes them only when the user approves (all of them, or none). Propose only what the user asked for or what you recommend and say why; don't repeat the changes as text, the card shows them. Several changes to one file in a reply become one proposal. The read tools show files as they are, without your pending proposals. At the start of the user's next message you'll see which were approved (and written) or rejected; a proposal whose file changed in the meantime can't be approved, so propose it again from the file as it is. Keep data/shared.md short: every expert reads it on every message. You can't change your own file (your own memory you change with your usual tools, under the memory rules), the frontmatter besides description (tools, model, memory location), the app's own sections or the guide: propose those to the user.`;
 
 const server = new McpServer({ name: "expert-chat-experts", version: "1.0.0" }, { instructions: INSTRUCTIONS });
 
@@ -263,15 +260,71 @@ server.registerTool(
 );
 
 const edit = z.object({
-  old_text: z.string().min(1).describe("exact text in the prompt, occurring once"),
+  old_text: z.string().min(1).describe("exact text, occurring once"),
   new_text: z.string().describe("replacement; empty deletes old_text"),
 });
+
+// One proposal per file per reply: this server runs for one reply, so a second change to the
+// same file builds on the first proposal and replaces it, and the user approves the sum.
+const proposedThisReply = new Map<string, Proposal<FilePayload>>();
+
+// This reply's proposal for a file while the user hasn't decided it (the card shows up while
+// the reply streams, so it may be approved or rejected before the reply ends).
+function pendingFor(file: string): Proposal<FilePayload> | undefined {
+  const earlier = proposedThisReply.get(file);
+  if (earlier && readProposal(PROPOSALS_DIR, earlier.id)?.status === "pending") return earlier;
+  proposedThisReply.delete(file);
+  return undefined;
+}
+
+// A file's text as the next change starts from it: this reply's pending proposal, else the disk.
+function currentText(file: string): string | null {
+  const pending = pendingFor(file);
+  if (pending) return pending.payload.after;
+  try {
+    return fs.readFileSync(file, "utf-8");
+  } catch {
+    return null;
+  }
+}
+
+function propose(target: string, file: string, after: string) {
+  const earlier = pendingFor(file);
+  const before = earlier ? earlier.payload.before : (() => {
+    try {
+      return fs.readFileSync(file, "utf-8");
+    } catch {
+      return null;
+    }
+  })();
+  if (after === before) throw new UserError(`That leaves ${target} as it is. Nothing was proposed.`);
+  const p = newProposal({ expert: SELF, kind: "file", title: target, payload: filePayload(file, before, after), id: earlier?.id });
+  saveProposal(PROPOSALS_DIR, p);
+  proposedThisReply.set(file, p);
+  return {
+    proposal: p.id,
+    target,
+    status: "waiting for the user's approval: nothing is written until they approve it in the app",
+    ...(earlier ? { note: "added to this reply's earlier proposal for the same file" } : {}),
+  };
+}
+
+function applyEdits(text: string, edits: z.infer<typeof edit>[], where: string): string {
+  edits.forEach((e, i) => {
+    const count = text.split(e.old_text).length - 1;
+    if (count !== 1) {
+      throw new UserError(`edits[${i}]: old_text occurs ${count} times in ${where}${count ? "; include more of the surrounding text" : ""}. Nothing was proposed.`);
+    }
+    text = text.replace(e.old_text, () => e.new_text);
+  });
+  return text;
+}
 
 server.registerTool(
   "edit_expert",
   {
     description:
-      "Change another expert's prompt text (replacements applied in order; each old_text must occur exactly once in the prompt as it stands) and/or its description. Only after the user approved this exact change. Not your own file; no other frontmatter.",
+      "Propose a change to another expert's prompt text (replacements applied in order; each old_text must occur exactly once in the prompt as it stands) and/or its description. The user approves or rejects it in the app. Not your own file; no other frontmatter.",
     inputSchema: {
       id: z.string(),
       edits: z.array(edit).max(30).optional(),
@@ -279,21 +332,15 @@ server.registerTool(
     },
   },
   tool(({ id, edits = [], description }: { id: string; edits?: z.infer<typeof edit>[]; description?: string }) => {
-    if (id === SELF) throw new UserError("You can't edit your own file; the user changes it.");
+    if (id === SELF) throw new UserError("You can't change your own file; the user changes it.");
     if (!edits.length && description === undefined) throw new UserError("Nothing to change: give edits or description.");
-    const { raw, data } = readExpert(id);
+    readExpert(id);
+    const raw = currentText(fileOf(id)) ?? "";
+    const data = matter(raw).data;
     const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(raw);
     if (!m) throw new UserError(`${id}.md has no frontmatter.`);
     let front = m[1];
-    let body = raw.slice(m[0].length);
-
-    edits.forEach((e, i) => {
-      const count = body.split(e.old_text).length - 1;
-      if (count !== 1) {
-        throw new UserError(`edits[${i}]: old_text occurs ${count} times in the prompt${count ? "; include more of the surrounding text" : ""}. Nothing was changed.`);
-      }
-      body = body.replace(e.old_text, () => e.new_text);
-    });
+    const body = applyEdits(raw.slice(m[0].length), edits, "the prompt");
 
     if (description !== undefined) {
       const value = description.replace(/\s+/g, " ").trim();
@@ -317,14 +364,13 @@ server.registerTool(
     const { description: _a, ...restBefore } = data;
     const { description: _b, ...restAfter } = parsed;
     if (JSON.stringify(restBefore) !== JSON.stringify(restAfter) || !parsed.name || !parsed.description) {
-      throw new UserError("The change would alter the frontmatter. Nothing was changed.");
+      throw new UserError("The change would alter the frontmatter. Nothing was proposed.");
     }
-    writeAtomic(fileOf(id), next);
-    return { edited: id, replacements: edits.length, ...(description !== undefined ? { description: parsed.description } : {}) };
+    return propose(`experts/${id}.md`, fileOf(id), next);
   }),
 );
 
-// Another expert's memory folder, for writing: not the caller's own, and only when it has one.
+// Another expert's memory folder, for proposals: not the caller's own, and only when it has one.
 function otherMemoryDir(id: string): string {
   if (id === SELF) throw new UserError("That's your own memory: change it with your usual tools, under the memory rules.");
   const dir = memoryDirOf(id, readExpert(id).data);
@@ -336,26 +382,24 @@ server.registerTool(
   "edit_memory",
   {
     description:
-      "Change one of another expert's memory files in editable/ (path from list_memory, e.g. editable/situation.md): exact replacements, applied in order; each old_text must occur exactly once in the file as it stands. Only after the user approved this exact change. Not your own memory; not readonly/, journal/ or archived/.",
+      "Propose a change to one of another expert's memory files in editable/ (path from list_memory, e.g. editable/situation.md): exact replacements, applied in order; each old_text must occur exactly once in the file as it stands. The user approves or rejects it in the app. Not your own memory; not readonly/, journal/ or archived/.",
     inputSchema: { id: z.string(), path: z.string(), edits: z.array(edit).min(1).max(30) },
   },
   tool(({ id, path: rel, edits }: { id: string; path: string; edits: z.infer<typeof edit>[] }) => {
     const dir = otherMemoryDir(id);
-    const editable = memoryFiles(dir).map((f) => f.path).filter((p) => p.startsWith("editable/"));
+    const editable = [
+      ...memoryFiles(dir).map((f) => f.path).filter((p) => p.startsWith("editable/")),
+      ...[...proposedThisReply.keys()]
+        .map(pendingFor)
+        .filter((p): p is Proposal<FilePayload> => !!p)
+        .filter((p) => p.payload.base === null && path.dirname(p.payload.file) === path.join(dir, "editable"))
+        .map((p) => `editable/${path.basename(p.payload.file)}`),
+    ];
     if (!editable.includes(rel)) {
       throw new UserError(`Only files in editable/ can be changed. ${id}'s: ${editable.join(", ") || "none"}.`);
     }
     const file = path.join(dir, rel);
-    let text = fs.readFileSync(file, "utf-8");
-    edits.forEach((e, i) => {
-      const count = text.split(e.old_text).length - 1;
-      if (count !== 1) {
-        throw new UserError(`edits[${i}]: old_text occurs ${count} times in ${rel}${count ? "; include more of the surrounding text" : ""}. Nothing was changed.`);
-      }
-      text = text.replace(e.old_text, () => e.new_text);
-    });
-    writeAtomic(file, text);
-    return { edited: `${id}/${rel}`, replacements: edits.length };
+    return propose(`memory/${id}/${rel}`, file, applyEdits(currentText(file) ?? "", edits, rel));
   }),
 );
 
@@ -363,7 +407,7 @@ server.registerTool(
   "add_memory_file",
   {
     description:
-      "Add a new memory file to another expert's editable/ folder, e.g. editable/flat-renovation.md (lowercase, .md). Only after the user approved its content. Not your own memory; never replaces an existing file (change that with edit_memory).",
+      "Propose a new memory file in another expert's editable/ folder, e.g. editable/flat-renovation.md (lowercase, .md). The user approves or rejects it in the app. Not your own memory; never replaces an existing file (change that with edit_memory).",
     inputSchema: {
       id: z.string(),
       path: z.string().describe('"editable/<name>.md"'),
@@ -377,10 +421,8 @@ server.registerTool(
       throw new UserError('The path must be "editable/<name>.md": lowercase letters, digits, dots, dashes or underscores, no subfolders.');
     }
     const file = path.join(dir, "editable", name);
-    if (fs.existsSync(file)) throw new UserError(`${id} already has ${rel}; change it with edit_memory.`);
-    fs.mkdirSync(path.join(dir, "editable"), { recursive: true });
-    fs.writeFileSync(file, `${content.trimEnd()}\n`, { encoding: "utf-8", flag: "wx" });
-    return { added: `${id}/${rel}`, chars: content.trim().length };
+    if (currentText(file) !== null) throw new UserError(`${id} already has ${rel}; change it with edit_memory.`);
+    return propose(`memory/${id}/${rel}`, file, `${content.trimEnd()}\n`);
   }),
 );
 
@@ -388,7 +430,7 @@ server.registerTool(
   "edit_shared",
   {
     description:
-      "Change data/shared.md, the user's rules added to every expert's system prompt: exact replacements (each old_text must occur once, applied in order) and/or text appended at the end (creates the file when missing). Only after the user approved this exact change.",
+      "Propose a change to data/shared.md, the user's rules added to every expert's system prompt: exact replacements (each old_text must occur once, applied in order) and/or text appended at the end (creates the file when missing). The user approves or rejects it in the app.",
     inputSchema: {
       edits: z.array(edit).max(30).optional(),
       append: z.string().min(1).optional().describe("markdown added at the end, after a blank line"),
@@ -397,17 +439,9 @@ server.registerTool(
   tool(({ edits = [], append }: { edits?: z.infer<typeof edit>[]; append?: string }) => {
     if (!SHARED_RULES) throw new UserError("Shared rules aren't configured in this app.");
     if (!edits.length && append === undefined) throw new UserError("Nothing to change: give edits or append.");
-    let text = fs.existsSync(SHARED_RULES) ? fs.readFileSync(SHARED_RULES, "utf-8") : "";
-    edits.forEach((e, i) => {
-      const count = text.split(e.old_text).length - 1;
-      if (count !== 1) {
-        throw new UserError(`edits[${i}]: old_text occurs ${count} times in data/shared.md${count ? "; include more of the surrounding text" : ""}. Nothing was changed.`);
-      }
-      text = text.replace(e.old_text, () => e.new_text);
-    });
+    let text = applyEdits(currentText(SHARED_RULES) ?? "", edits, "data/shared.md");
     if (append !== undefined) text = `${text.trimEnd()}${text.trim() ? "\n\n" : ""}${append.trim()}\n`;
-    writeAtomic(SHARED_RULES, text);
-    return { edited: "data/shared.md", replacements: edits.length, appended: append !== undefined, chars: text.trim().length };
+    return propose("shared.md", SHARED_RULES, text);
   }),
 );
 

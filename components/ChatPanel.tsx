@@ -51,6 +51,7 @@ interface Msg {
   changes?: FileChange[];
   mail?: MailMessage[];
   tasks?: TaskChange[];
+  proposals?: string[];
 }
 
 function makeInitialLive(): LiveState {
@@ -730,6 +731,7 @@ export default function ChatPanel() {
         changes: Array.isArray(m.changes) ? m.changes : undefined,
         mail: Array.isArray(m.mail) ? m.mail : undefined,
         tasks: Array.isArray(m.tasks) ? m.tasks : undefined,
+        proposals: Array.isArray(m.proposals) ? m.proposals : undefined,
       }));
       messageCacheRef.current.set(chatId, loaded);
       setMessages(loaded);
@@ -799,7 +801,7 @@ export default function ChatPanel() {
   async function persistMessage(
     expertId: string,
     chatId: string,
-    msg: { role: "user" | "assistant"; content: string; attachments?: AttachmentRef[]; changes?: FileChange[]; mail?: MailMessage[]; tasks?: TaskChange[] },
+    msg: { role: "user" | "assistant"; content: string; attachments?: AttachmentRef[]; changes?: FileChange[]; mail?: MailMessage[]; tasks?: TaskChange[]; proposals?: string[] },
   ) {
     try {
       await fetch(
@@ -1050,6 +1052,7 @@ export default function ChatPanel() {
       let changes: FileChange[] | undefined;
       let mail: MailMessage[] | undefined;
       let tasks: TaskChange[] | undefined;
+      let proposals: string[] | undefined;
 
       while (true) {
         const { value, done } = await reader.read();
@@ -1087,6 +1090,8 @@ export default function ChatPanel() {
             mail = Array.isArray(evt.messages) ? evt.messages : undefined;
           } else if (evt.type === "tasks") {
             tasks = Array.isArray(evt.changes) ? evt.changes : undefined;
+          } else if (evt.type === "proposals") {
+            proposals = Array.isArray(evt.ids) ? evt.ids : undefined;
           } else if (evt.type === "error") {
             acc += `\n\n[error: ${evt.message}]`;
           }
@@ -1098,6 +1103,7 @@ export default function ChatPanel() {
             changes,
             mail,
             tasks,
+            proposals,
           };
           streamBatch.schedule(() => setShown((m) => {
             const copy = [...m];
@@ -1117,7 +1123,7 @@ export default function ChatPanel() {
       });
 
       // Persist assistant message (text only — activity is live-only, not persisted).
-      if (acc || changes || tasks) await persistMessage(expertId, chatId, { role: "assistant", content: acc, changes, mail, tasks });
+      if (acc || changes || tasks || proposals) await persistMessage(expertId, chatId, { role: "assistant", content: acc, changes, mail, tasks, proposals });
       if (acc && chimeOn) playChime();
       // Refresh chat list (for updated title / timestamp).
       setChatsRefresh((k) => k + 1);
@@ -1136,12 +1142,12 @@ export default function ChatPanel() {
           const copy = [...m];
           if (copy.length && copy[copy.length - 1].role === "assistant") {
             const c = copy[copy.length - 1].content;
-            if (c || copy[copy.length - 1].changes || copy[copy.length - 1].tasks) {
+            if (c || copy[copy.length - 1].changes || copy[copy.length - 1].tasks || copy[copy.length - 1].proposals) {
               copy[copy.length - 1] = { ...copy[copy.length - 1], content: c + " ⏹", live: undefined };
               const eId = copy[copy.length - 1].expertId;
               const cId = currentChatId;
               if (eId && cId) {
-                void persistMessage(eId, cId, { role: "assistant", content: c + " ⏹", changes: copy[copy.length - 1].changes, tasks: copy[copy.length - 1].tasks });
+                void persistMessage(eId, cId, { role: "assistant", content: c + " ⏹", changes: copy[copy.length - 1].changes, tasks: copy[copy.length - 1].tasks, proposals: copy[copy.length - 1].proposals });
               }
             } else {
               // Nothing streamed → drop the empty placeholder.
@@ -1299,6 +1305,7 @@ export default function ChatPanel() {
       let changes: FileChange[] | undefined;
       let mail: MailMessage[] | undefined;
       let tasks: TaskChange[] | undefined;
+      let proposals: string[] | undefined;
 
       while (true) {
         const { value, done } = await reader.read();
@@ -1326,6 +1333,7 @@ export default function ChatPanel() {
           else if (evt.type === "changes") changes = Array.isArray(evt.changes) ? evt.changes : undefined;
           else if (evt.type === "mail") mail = Array.isArray(evt.messages) ? evt.messages : undefined;
           else if (evt.type === "tasks") tasks = Array.isArray(evt.changes) ? evt.changes : undefined;
+          else if (evt.type === "proposals") proposals = Array.isArray(evt.ids) ? evt.ids : undefined;
           else if (evt.type === "error") acc += `\n\n[error: ${evt.message}]`;
           live = applyEventToLive(live, evt);
           const snapshot = {
@@ -1335,6 +1343,7 @@ export default function ChatPanel() {
             changes,
             mail,
             tasks,
+            proposals,
           };
           streamBatch.schedule(() => setShown((m) => {
             const copy = [...m];
@@ -1353,7 +1362,7 @@ export default function ChatPanel() {
         return copy;
       });
 
-      if (acc || changes || tasks) await persistMessage(expertId, currentChatId, { role: "assistant", content: acc, changes, mail, tasks });
+      if (acc || changes || tasks || proposals) await persistMessage(expertId, currentChatId, { role: "assistant", content: acc, changes, mail, tasks, proposals });
       if (acc && chimeOn) playChime();
       setChatsRefresh((k) => k + 1);
       setMailTick((k) => k + 1);
@@ -1367,11 +1376,11 @@ export default function ChatPanel() {
           const copy = [...m];
           if (copy.length && copy[copy.length - 1].role === "assistant") {
             const c = copy[copy.length - 1].content;
-            if (c || copy[copy.length - 1].changes || copy[copy.length - 1].tasks) {
+            if (c || copy[copy.length - 1].changes || copy[copy.length - 1].tasks || copy[copy.length - 1].proposals) {
               copy[copy.length - 1] = { ...copy[copy.length - 1], content: c + " ⏹", live: undefined };
               const eId = copy[copy.length - 1].expertId;
               if (eId && currentChatId) {
-                void persistMessage(eId, currentChatId, { role: "assistant", content: c + " ⏹", changes: copy[copy.length - 1].changes, tasks: copy[copy.length - 1].tasks });
+                void persistMessage(eId, currentChatId, { role: "assistant", content: c + " ⏹", changes: copy[copy.length - 1].changes, tasks: copy[copy.length - 1].tasks, proposals: copy[copy.length - 1].proposals });
               }
             } else {
               copy.pop();
@@ -1445,6 +1454,12 @@ export default function ChatPanel() {
   // expert opens its default chat once its chat list loads.
   function openExpert(id: string) {
     router.push(buildPath(id, id === selectedId ? currentChatId : null));
+  }
+
+  // Approved proposals may have changed an expert (its description in the list) or memory.
+  function handleProposalsDecided() {
+    setMemoryRefreshKey((k) => k + 1);
+    fetch("/api/experts").then((r) => r.json()).then((list: Expert[]) => setExperts(list)).catch(console.error);
   }
 
   async function handleExpertSaved() {
@@ -1721,6 +1736,8 @@ export default function ChatPanel() {
                   changes={m.changes}
                   mail={m.mail}
                   tasks={m.tasks}
+                  proposals={m.proposals}
+                  onProposalsDecided={handleProposalsDecided}
                   editable={m.role === "user" && !busy}
                   isEditing={editingIndex === i}
                   editDraft={editingIndex === i ? editDraft : ""}

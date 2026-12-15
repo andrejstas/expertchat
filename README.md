@@ -101,7 +101,7 @@ Four tools ship with the app. Every expert has `mail` and `tasks`; an expert get
 
 The tables, the mailbox and the tasks all live in `data/db.sqlite`. After every change the app rewrites `data/db.sql`, a plain-text copy of the whole database (one line per record), so it fits your data repo with readable diffs. Commit `db.sql` and ignore `db.sqlite*`: when `db.sqlite` is missing, for example after cloning `data/` on another machine, it's rebuilt from `db.sql` automatically.
 
-**Expert review (`experts`).** For an auditor expert (e.g. *Expert Auditor*): it reads every expert's prompt, its memory, the guide in `docs/creating-experts.md` and the rules the app adds to every prompt, looks for contradictions, duplicates and inconsistencies, and proposes concrete edits. After you approve one, it changes the other expert's prompt text or description (never its own, never tools or model), or your shared rules; the diff shows under its reply.
+**Expert review (`experts`).** For an auditor expert (e.g. *Expert Auditor*): it reads every expert's prompt, its memory, the guide in `docs/creating-experts.md` and the rules the app adds to every prompt, looks for contradictions, duplicates and inconsistencies, and proposes concrete edits: to another expert's prompt text or description (never its own, never tools or model), to the current facts in another expert's memory, or to your shared rules. It can't write any of them itself: a card under its reply shows the exact diff, and the app writes the changes only when you click Approve (and refuses if a file changed in the meantime). The next time you write to it, it learns what you approved or rejected.
 
 ## Your own tools (MCP)
 

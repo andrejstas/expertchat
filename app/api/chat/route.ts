@@ -15,7 +15,9 @@ import type { ChatRequest } from "@/lib/types";
 import { NextRequest } from "next/server";
 import { snapshotMemory, diffSnapshots } from "@/lib/memoryDiff";
 import { mcpForExpert } from "@/lib/mcp";
-import { EXPERTS_DIR, SHARED_RULES_PATH } from "@/lib/dataDir";
+import { SHARED_RULES_PATH } from "@/lib/dataDir";
+import { claimProposals, decisionsToReport, formatDecisions, markReported } from "@/lib/proposals";
+import { PROPOSAL_ID } from "@/mcp/proposals/store";
 import { markRead, unreadFor } from "@/lib/mailbox";
 import { addTaskChange } from "@/lib/tasks";
 import type { TaskChange } from "@/lib/types";
@@ -31,11 +33,20 @@ import {
   readSharedRules,
 } from "@/lib/sharedPrompt";
 import path from "node:path";
-import fs from "node:fs/promises";
 import crypto from "node:crypto";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
+
+// A tool result that is a proposal: {"proposal": "<id>", ...}, from whichever tool.
+function proposalIdIn(content: string): string | null {
+  try {
+    const value = JSON.parse(content);
+    return typeof value?.proposal === "string" && PROPOSAL_ID.test(value.proposal) ? value.proposal : null;
+  } catch {
+    return null;
+  }
+}
 
 export async function POST(req: NextRequest) {
   const body = (await req.json()) as ChatRequest & { effort?: string; chatId?: string };
@@ -81,9 +92,6 @@ export async function POST(req: NextRequest) {
     return new Response("Last message must be from user", { status: 400 });
   }
   const priorTurns = messages.slice(0, -1);
-  // Unread mailbox messages go with this user message; they're marked read only after
-  // a clean reply, so a failed or stopped turn delivers them again.
-  const mail = await unreadFor(expert.id);
 
   // The system prompt must stay byte-identical across turns so it is served from
   // prompt cache. Anything that changes per turn (current time, transcript) goes
@@ -141,6 +149,9 @@ export async function POST(req: NextRequest) {
   // consumed here and only re-saved after a clean finish, so an aborted or failed
   // turn falls back to the full transcript next time.
   const chatId = typeof body.chatId === "string" ? body.chatId : null;
+  // The user's decisions on this chat's proposals since the expert last heard; marked as
+  // told after a clean reply, so a failed turn tells it again.
+  const decided = chatId ? decisionsToReport(chatId) : [];
   const session = chatId ? await loadChatSession(expertId, chatId) : null;
   const resumable =
     session &&
@@ -163,6 +174,7 @@ export async function POST(req: NextRequest) {
       contextSections.push(`# Prior conversation in this chat\n\n${transcript}`);
     }
     if (mail.length > 0) contextSections.push(formatNewMail(mail));
+    if (decided.length > 0) contextSections.push(formatDecisions(decided));
     return `${contextSections.join("\n\n")}\n\n# Current user message\n\n${messageText}`;
   };
 
@@ -193,31 +205,13 @@ export async function POST(req: NextRequest) {
 
   const encoder = new TextEncoder();
   // Snapshot memory before the expert runs; after each Edit/Write the diff against
-  // this is streamed as a "changes" event and saved with the reply. An expert with the
-  // built-in "experts" tool can edit other experts' files and editable/ memory, so those
-  // are diffed too.
+  // this is streamed as a "changes" event and saved with the reply.
   const memoryDir = hasMemory ? expert.memoryDir! : null;
   const memoryBefore = memoryDir ? await snapshotMemory(memoryDir) : null;
-  const expertsDir = expert.toolServers.includes("experts") ? EXPERTS_DIR : null;
-  const expertsBefore = expertsDir ? await snapshotMemory(expertsDir) : null;
-  const snapshotShared = async () => {
-    const text = await fs.readFile(SHARED_RULES_PATH, "utf-8").catch(() => undefined);
-    return new Map(text === undefined ? [] : [["shared.md", text]]);
-  };
-  const sharedBefore = expertsDir ? await snapshotShared() : null;
-  const otherMemory = expertsDir
-    ? (await listExperts().catch(() => [])).filter((e) => e.id !== expert.id && e.memoryDir)
-    : [];
-  const snapshotOtherMemory = async () => {
-    const snap = new Map<string, string>();
-    for (const e of otherMemory) {
-      for (const [rel, text] of await snapshotMemory(path.join(e.memoryDir!, "editable"))) {
-        snap.set(`memory/${e.id}/editable/${rel}`, text);
-      }
-    }
-    return snap;
-  };
-  const otherMemoryBefore = expertsDir ? await snapshotOtherMemory() : null;
+
+  // Unread mailbox messages go with this user message; they're marked read only after
+  // a clean reply, so a failed or stopped turn delivers them again.
+  const mail = await unreadFor(expert.id);
 
   const readable = new ReadableStream({
     async start(controller) {
@@ -236,16 +230,11 @@ export async function POST(req: NextRequest) {
       let lastChangesKey = "[]";
       const taskToolIds = new Set<string>();
       let taskChanges: TaskChange[] = [];
+      const mcpToolIds = new Set<string>();
+      let proposalIds: string[] = [];
       const reportChanges = async () => {
-        if (!memoryDir && !expertsDir) return;
-        const changes = [
-          ...(memoryDir && memoryBefore ? diffSnapshots(memoryBefore, await snapshotMemory(memoryDir)) : []),
-          ...(expertsDir && expertsBefore
-            ? diffSnapshots(expertsBefore, await snapshotMemory(expertsDir)).map((c) => ({ ...c, path: `experts/${c.path}` }))
-            : []),
-          ...(sharedBefore ? diffSnapshots(sharedBefore, await snapshotShared()) : []),
-          ...(otherMemoryBefore ? diffSnapshots(otherMemoryBefore, await snapshotOtherMemory()) : []),
-        ];
+        if (!memoryDir || !memoryBefore) return;
+        const changes = diffSnapshots(memoryBefore, await snapshotMemory(memoryDir));
         const key = JSON.stringify(changes);
         if (key === lastChangesKey) return;
         lastChangesKey = key;
@@ -274,15 +263,23 @@ export async function POST(req: NextRequest) {
             }
             produced = true;
             if (evt.type === "text") replyText += evt.delta;
-            if (evt.type === "tool_use" && (evt.name === "Edit" || evt.name === "Write" || evt.name.startsWith("mcp__experts__edit_") || evt.name === "mcp__experts__add_memory_file")) {
+            if (evt.type === "tool_use" && (evt.name === "Edit" || evt.name === "Write")) {
               writeToolIds.add(evt.id);
             }
             if (evt.type === "tool_use" && (evt.name === "mcp__tasks__add_task" || evt.name === "mcp__tasks__update_task")) {
               taskToolIds.add(evt.id);
             }
+            if (evt.type === "tool_use" && evt.name.startsWith("mcp__")) mcpToolIds.add(evt.id);
             send(evt);
             if (evt.type === "tool_result" && !evt.isError && writeToolIds.has(evt.toolUseId)) {
               await reportChanges();
+            }
+            if (evt.type === "tool_result" && !evt.isError && mcpToolIds.has(evt.toolUseId)) {
+              const id = proposalIdIn(evt.content);
+              if (id && !proposalIds.includes(id) && claimProposals([id], expert.id, chatId).length) {
+                proposalIds = [...proposalIds, id];
+                send({ type: "proposals", ids: proposalIds });
+              }
             }
             if (evt.type === "tool_result" && !evt.isError && taskToolIds.has(evt.toolUseId)) {
               const next = addTaskChange(taskChanges, evt.content);
@@ -296,6 +293,7 @@ export async function POST(req: NextRequest) {
           resume = null;
         }
         await reportChanges();
+        if (decided.length > 0 && finished?.ok && !req.signal.aborted) markReported(decided.map((p) => p.id));
         if (mail.length > 0 && finished?.ok && !req.signal.aborted) {
           markRead(expert.id, mail.map((m) => m.id));
           send({ type: "mail", messages: mail });

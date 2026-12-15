@@ -1,4 +1,5 @@
 import { appendMessage } from "@/lib/chats";
+import { PROPOSAL_ID } from "@/mcp/proposals/store";
 import { NextRequest, NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +15,7 @@ export async function POST(req: NextRequest) {
     changes?: any[];
     mail?: any[];
     tasks?: any[];
+    proposals?: unknown[];
   };
   if (!body.role || typeof body.content !== "string") {
     return NextResponse.json({ error: "role and content required" }, { status: 400 });
@@ -25,6 +27,10 @@ export async function POST(req: NextRequest) {
     changes: body.role === "assistant" && Array.isArray(body.changes) ? body.changes : undefined,
     mail: body.role === "assistant" && Array.isArray(body.mail) ? body.mail : undefined,
     tasks: body.role === "assistant" && Array.isArray(body.tasks) ? body.tasks : undefined,
+    proposals:
+      body.role === "assistant" && Array.isArray(body.proposals)
+        ? body.proposals.filter((id): id is string => typeof id === "string" && PROPOSAL_ID.test(id))
+        : undefined,
   });
   return NextResponse.json({ ok: true });
 }

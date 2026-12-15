@@ -27,7 +27,7 @@ Optional frontmatter:
 
 - `model: <model-id>` — override the model for this expert only. Default: the global model picked in the chat header (stored in `.settings.json`). Leave it out unless the expert genuinely needs a different model.
 - `memoryDir: <path>` — custom memory location. Default: `data/memory/<id>/`. Relative paths resolve from the `data/experts/` folder.
-- `tools: [name, ...]` — MCP servers this expert may use: the built-in `db` (its own tables in `data/db.sqlite`), the built-in `experts` (reads and, after approval, edits other experts; only for the Expert Auditor) or servers from `data/mcp.json` (see the README). Give only what the expert's job needs; leave it out for a purely conversational expert. Every expert gets the built-in `mail` (messages to other experts) without listing it.
+- `tools: [name, ...]` — MCP servers this expert may use: the built-in `db` (its own tables in `data/db.sqlite`), the built-in `experts` (reads other experts and proposes changes the user approves in the chat; only for the Expert Auditor) or servers from `data/mcp.json` (see the README). Give only what the expert's job needs; leave it out for a purely conversational expert. Every expert gets the built-in `mail` (messages to other experts) without listing it.
 - `color: <name>` — the expert's colour: avatar background, accents, tab icon. One of the 20 in `PALETTE` (`lib/expertColor.ts`: `red`, `orange`, `amber`, `yellow`, `lime`, `green`, `emerald`, `teal`, `cyan`, `sky`, `blue`, `indigo`, `purple`, `fuchsia`, `pink`, `rose`, `slate`, `stone`, `brown`, `olive`); give every expert a different one. The "+" dialog picks one no other expert has; without it, the colour comes from the id and can repeat.
 
 ## 3. System prompt structure

@@ -45,6 +45,8 @@ export interface ChatMessage {
   mail?: MailMessage[];
   /** On an assistant reply: tasks the expert added or changed. */
   tasks?: TaskChange[];
+  /** On an assistant reply: ids of the proposals it made, decided in its card. */
+  proposals?: string[];
 }
 
 export interface MailExpert {

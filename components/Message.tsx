@@ -14,6 +14,7 @@ import MermaidBlock from "./MermaidBlock";
 import ChangesList from "./ChangesList";
 import MailCard from "./MailCard";
 import TasksCard from "./TasksCard";
+import ProposalsCard from "./ProposalsCard";
 import ImageLightbox from "./ImageLightbox";
 import type { FileChange, MailMessage, TaskChange } from "@/lib/types";
 
@@ -43,6 +44,8 @@ function MessageBase({
   changes,
   mail,
   tasks,
+  proposals,
+  onProposalsDecided,
   editable = false,
   isEditing = false,
   editDraft = "",
@@ -63,6 +66,8 @@ function MessageBase({
   changes?: FileChange[];
   mail?: MailMessage[];
   tasks?: TaskChange[];
+  proposals?: string[];
+  onProposalsDecided?: () => void;
   editable?: boolean;
   isEditing?: boolean;
   editDraft?: string;
@@ -225,6 +230,7 @@ function MessageBase({
             )}
           </div>
         )}
+        {!isUser && proposals && proposals.length > 0 && <ProposalsCard ids={proposals} onDecided={onProposalsDecided} />}
         {!isUser && tasks && tasks.length > 0 && <TasksCard changes={tasks} />}
         {!isUser && changes && changes.length > 0 && <ChangesList changes={changes} />}
       </div>
@@ -345,7 +351,8 @@ const Message = memo(MessageBase, (prev, next) => {
     prev.attachments === next.attachments &&
     prev.changes === next.changes &&
     prev.mail === next.mail &&
-    prev.tasks === next.tasks
+    prev.tasks === next.tasks &&
+    prev.proposals === next.proposals
   );
 });
 

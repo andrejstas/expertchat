@@ -178,7 +178,7 @@ ${formatNewMail([sample])}
 ## 3. Tools
 
 - Every expert: WebFetch, WebSearch.
-- Read, Edit, Write (only in its own memory folder): when it has memory files, or the user attached files.
+- Read, Edit, Write: when it has memory files, or the user attached files. The app's permissions allow them only in its own memory folder (read and write) and the chat's attachments (read); anything else is refused.
 - mail and tasks (built in): every expert, without listing them in \`tools:\`.
 - MCP tools from the expert's \`tools:\` frontmatter. Each tool server sends its own instructions to the model as well.
 - Built in: db (own tables, sharing) and experts (this tool). Registered in data/mcp.json: ${registeredTools().join(", ") || "none"}; their instructions come from those servers and aren't shown here.

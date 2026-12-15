@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
     return new Response("invalid chatId", { status: 400 });
   }
   // Attachments are only ever this chat's own uploads. Any other path would open the model's
-  // file tools (--add-dir) to that folder.
+  // file tools to that folder.
   const ownAttachmentsDir = body.chatId ? attachmentsDirFor(expertId, body.chatId) : null;
   for (const m of messages) {
     for (const a of m.attachments ?? []) {
@@ -175,10 +175,6 @@ export async function POST(req: NextRequest) {
     "WebFetch",
     "WebSearch",
   ];
-  const addDirs = [
-    ...(hasMemory ? [expert.memoryDir!] : []),
-    ...Array.from(attachmentDirs),
-  ];
 
   const runClaude = (resume: string | null) =>
     streamClaudeChat({
@@ -186,7 +182,8 @@ export async function POST(req: NextRequest) {
       systemPrompt,
       model: expert.model,
       tools,
-      addDirs,
+      editDirs: hasMemory ? [expert.memoryDir!] : [],
+      readDirs: Array.from(attachmentDirs),
       effort,
       signal: req.signal,
       resume: resume ?? undefined,

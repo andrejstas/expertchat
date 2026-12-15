@@ -132,7 +132,7 @@ The app has no login: anyone who can reach it can read and use your experts. Kee
 
 ## Security
 
-Experts run `claude` with `--permission-mode bypassPermissions` and only the tools the app grants: `WebFetch` and `WebSearch` always, plus `Read`/`Edit`/`Write` when the expert has memory or the chat has attachments. There is no shell tool, and MCP servers from your claude.ai account are disabled: an expert gets only the MCP servers its `tools:` names from `data/mcp.json`, and can call all of their tools without asking.
+Experts run `claude` with `--permission-mode dontAsk`, which refuses every tool call the app didn't allow: `WebFetch` and `WebSearch`, reading and writing the expert's own memory folder, reading this chat's attachments, and the tools of the MCP servers its `tools:` names from `data/mcp.json` (all of them, without asking). Nothing else on your disk is readable or writable, not even the app's own folder, and there is no shell tool. MCP servers from your claude.ai account are disabled.
 
 The memory folder is where experts are told to work, not a sandbox: `Read`/`Edit`/`Write` can reach any file the server process can, and web fetches can reach any URL. Run it in a VM or container that only holds what the experts may see.
 

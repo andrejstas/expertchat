@@ -9,11 +9,41 @@ import type { McpConfig } from "./mcp";
 const ONESHOT_FLAGS = [
   "--tools", "",
   "--no-session-persistence",
-  "--permission-mode", "bypassPermissions",
+  "--permission-mode", "dontAsk",
   // Disable any MCP servers (Gmail/Drive/Calendar from Claude.ai integration etc.)
   // so spawned claude doesn't hallucinate "I can save to Drive" capabilities.
   "--strict-mcp-config",
 ];
+
+// The CLI runs in an empty folder of its own, not the app's (where .env and the code are),
+// so nothing is readable by default; it must stay the same path, because the CLI keeps
+// resumable sessions per working directory.
+const CLI_CWD = path.join(os.tmpdir(), "expert-chat-cli");
+
+function cliCwd(): string {
+  fs.mkdirSync(CLI_CWD, { recursive: true });
+  return CLI_CWD;
+}
+
+// dontAsk refuses every tool call these rules don't allow, so they are the expert's real
+// limits: file tools only in its own folders, its MCP servers, the web tools it was given.
+// Rules are one comma-separated argument; a folder whose path would break a rule gets none.
+export function permissionRules(opts: { tools: string[]; readDirs: string[]; editDirs: string[]; mcpServers: string[] }): string[] {
+  const rule = (tool: string, dir: string) => {
+    const abs = path.resolve(dir);
+    if (/[,()\s]/.test(abs)) {
+      console.warn(`[claude] no ${tool} access to ${abs}: the path can't be written as a permission rule`);
+      return [];
+    }
+    return [`${tool}(/${abs}/**)`];
+  };
+  return [
+    ...(opts.tools.includes("Read") ? [...opts.readDirs, ...opts.editDirs].flatMap((d) => rule("Read", d)) : []),
+    ...(opts.tools.includes("Edit") ? opts.editDirs.flatMap((d) => rule("Edit", d)) : []),
+    ...opts.tools.filter((t) => t === "WebFetch" || t === "WebSearch"),
+    ...opts.mcpServers.map((name) => `mcp__${name}`),
+  ];
+}
 
 function spawnEnv(): NodeJS.ProcessEnv {
   const { ANTHROPIC_API_KEY: _drop, ...rest } = process.env;
@@ -34,7 +64,7 @@ export async function runClaudeJson(opts: ClaudeRunOptions): Promise<string> {
       "--model", opts.model,
       "--output-format", "json",
       ...ONESHOT_FLAGS,
-    ], { stdio: ["ignore", "pipe", "pipe"], env: spawnEnv() });
+    ], { stdio: ["ignore", "pipe", "pipe"], env: spawnEnv(), cwd: cliCwd() });
 
     let stdout = "";
     let stderr = "";
@@ -72,7 +102,9 @@ export type ChatStreamEvent =
 
 export interface StreamChatOptions extends ClaudeRunOptions {
   tools?: string[];
-  addDirs?: string[];
+  // Folders the file tools may read; editDirs may also be written.
+  readDirs?: string[];
+  editDirs?: string[];
   effort?: "low" | "medium" | "high" | "xhigh" | "max";
   signal?: AbortSignal;
   resume?: string;
@@ -99,15 +131,22 @@ export function streamClaudeChat(opts: StreamChatOptions): {
     "--include-partial-messages",
     "--verbose",
     "--tools", tools,
-    "--permission-mode", "bypassPermissions",
+    "--permission-mode", "dontAsk",
     "--strict-mcp-config",
   ];
+  const rules = permissionRules({
+    tools: opts.tools ?? [],
+    readDirs: opts.readDirs ?? [],
+    editDirs: opts.editDirs ?? [],
+    mcpServers: Object.keys(opts.mcpConfig?.mcpServers ?? {}),
+  });
+  if (rules.length > 0) args.push("--allowedTools", rules.join(","));
   if (opts.resume) {
     args.push("--resume", opts.resume);
   } else if (!opts.persistSession) {
     args.push("--no-session-persistence");
   }
-  for (const dir of opts.addDirs ?? []) {
+  for (const dir of [...(opts.editDirs ?? []), ...(opts.readDirs ?? [])]) {
     args.push("--add-dir", path.resolve(dir));
   }
   if (opts.effort) {
@@ -122,7 +161,7 @@ export function streamClaudeChat(opts: StreamChatOptions): {
 
   // Prompt goes via stdin: it carries the prior transcript, which can exceed
   // the ~128 KB argv limit.
-  const proc = spawn("claude", args, { stdio: ["pipe", "pipe", "pipe"], env: spawnEnv() });
+  const proc = spawn("claude", args, { stdio: ["pipe", "pipe", "pipe"], env: spawnEnv(), cwd: cliCwd() });
   proc.stdin.on("error", () => {});
   proc.stdin.end(opts.prompt);
   proc.stderr.on("data", (d) => process.stderr.write(`[claude] ${d}`));

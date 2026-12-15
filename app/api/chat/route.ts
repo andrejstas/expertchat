@@ -38,6 +38,8 @@ import crypto from "node:crypto";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
+const mailInFlight = new Map<string, Set<number>>();
+
 // A tool result that is a proposal: {"proposal": "<id>", ...}, from whichever tool.
 function proposalIdIn(content: string): string | null {
   try {
@@ -210,8 +212,16 @@ export async function POST(req: NextRequest) {
   const memoryBefore = memoryDir ? await snapshotMemory(memoryDir) : null;
 
   // Unread mailbox messages go with this user message; they're marked read only after
-  // a clean reply, so a failed or stopped turn delivers them again.
-  const mail = await unreadFor(expert.id);
+  // a clean reply, so a failed or stopped turn delivers them again. A message another turn of
+  // this expert is delivering right now (another chat or device) isn't delivered twice; taken
+  // right before the stream, whose finally releases it.
+  const delivering = mailInFlight.get(expert.id) ?? new Set<number>();
+  const mail = (await unreadFor(expert.id)).filter((m) => !delivering.has(m.id));
+  for (const m of mail) delivering.add(m.id);
+  mailInFlight.set(expert.id, delivering);
+  const releaseMail = () => {
+    for (const m of mail) delivering.delete(m.id);
+  };
 
   const readable = new ReadableStream({
     async start(controller) {
@@ -314,6 +324,7 @@ export async function POST(req: NextRequest) {
       } catch (err) {
         send({ type: "error", message: (err as Error).message });
       } finally {
+        releaseMail();
         clearInterval(hbInterval);
         try { controller.close(); } catch {}
       }

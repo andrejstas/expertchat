@@ -18,6 +18,7 @@ import ModelPill from "./ModelPill";
 import NewExpertDialog from "./NewExpertDialog";
 import type { FileChange, MailMessage, TaskChange } from "@/lib/types";
 import MailView from "./MailView";
+import { MailIcon } from "./MailCard";
 import ArchiveView, { ArchiveIcon } from "./ArchiveView";
 import TasksView, { localDate } from "./TasksView";
 
@@ -224,6 +225,10 @@ interface PendingFile {
   file: File;
   previewUrl: string | null;
 }
+
+// Sent for the user to have an expert read its unread mail: an ordinary user message, so the
+// chat route delivers the mail with it as with any other.
+const MAILBOX_MESSAGE = "Check your mailbox";
 
 interface QueuedMsg {
   id: string;
@@ -1456,6 +1461,10 @@ export default function ChatPanel() {
     router.push(buildPath(id, id === selectedId ? currentChatId : null));
   }
 
+  function checkMailbox() {
+    void send({ id: `mailbox-${Date.now()}`, text: MAILBOX_MESSAGE, files: [] });
+  }
+
   // Approved proposals may have changed an expert (its description in the list) or memory.
   function handleProposalsDecided() {
     setMemoryRefreshKey((k) => k + 1);
@@ -1555,6 +1564,19 @@ export default function ChatPanel() {
   const tokenCount = estimateTokens(messages);
 
   const currentChat = chats.find((c) => c.id === currentChatId) ?? null;
+  const unreadHere = selectedId ? mailSummary.unread[selectedId] ?? 0 : 0;
+
+  // A new, empty chat of an expert with unread mail starts by checking the mailbox, once per chat.
+  // The chat list's count (not the messages, empty while a chat loads) says the chat is empty.
+  const mailboxCheckedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!currentChatId || unreadHere === 0 || busy || messages.length > 0) return;
+    if (homeOpen || archiveOpen || mailOpen || tasksOpen) return;
+    if (currentChat?.msgCount !== 0 || mailboxCheckedRef.current.has(currentChatId)) return;
+    mailboxCheckedRef.current.add(currentChatId);
+    checkMailbox();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentChatId, currentChat?.msgCount, unreadHere, busy, messages.length, homeOpen, archiveOpen, mailOpen, tasksOpen]);
   const menuButton = <MenuButton onClick={() => setNavOpen(true)} dot={mailSummary.newCount > 0 || tasksDue > 0} />;
 
   return (
@@ -1779,6 +1801,20 @@ export default function ChatPanel() {
             }}
           >
             <div className="max-w-3xl mx-auto">
+              {unreadHere > 0 && messages.length > 0 && !busy && (
+                <div className="mb-2 flex items-center gap-2 rounded-xl border border-accent-500/40 bg-accent-500/10 px-3 py-1.5">
+                  <span className="text-accent-200 shrink-0"><MailIcon size={12} /></span>
+                  <span className="text-[12.5px] text-ink-200 flex-1 min-w-0 truncate">
+                    {unreadHere} new {unreadHere === 1 ? "message" : "messages"} from other experts
+                  </span>
+                  <button
+                    onClick={checkMailbox}
+                    className="shrink-0 text-[12px] font-medium text-accent-100 hover:text-white hover:bg-accent-500/20 px-2.5 py-1 rounded-md transition"
+                  >
+                    Check your mailbox
+                  </button>
+                </div>
+              )}
               {queue.length > 0 && (
                 <div className="mb-2 rounded-xl border border-ink-800 bg-ink-925 overflow-hidden">
                   <div className="px-3 py-1 text-[10.5px] uppercase tracking-wider text-ink-400 font-semibold border-b border-ink-850">

@@ -54,6 +54,7 @@ components/
   DbView.tsx              # DB side of that panel: the expert's own tables, 100 rows per page, row edit form
   highlight.tsx           # <mark>s query matches (⌘K palette + memory search)
   Message.tsx             # one chat bubble (memoised); routes ```ics / ```mermaid to special blocks
+  Replies.tsx             # answers to parts of a reply: ⟦question⟧ marks, editor, chips by the input, quotes in the user's bubble
   MessageActivity.tsx     # collapsible thinking + tool input/result strip above assistant bubbles
   IcsBlock.tsx            # renders ```ics blocks as "Add to Calendar" cards
   MermaidBlock.tsx        # renders ```mermaid blocks as SVG (lazy-loaded)
@@ -106,6 +107,7 @@ docs/creating-experts.md  # the expert guide (also fed to the draft endpoint)
 data/                     # personal data, its own git repo, gitignored here (EXPERT_CHAT_DATA_DIR overrides)
   experts/<id>.md         # one file per expert (frontmatter + system prompt body)
   memory/<id>/            # optional: readonly/, editable/, journal/ markdown files
+test-data/                # demo experts for testing (the README screenshot's), gitignored: EXPERT_CHAT_DATA_DIR=test-data
 chats/<id>/               # auto-created: <chatId>.jsonl + .attachments/ per chat (gitignored)
 ```
 
@@ -127,6 +129,7 @@ chats/<id>/               # auto-created: <chatId>.jsonl + .attachments/ per cha
 - **Tools wired**: `WebFetch` and `WebSearch` are always on for every expert. `Read` / `Edit` / `Write` are enabled when the expert has memory **or** when the user has attached files in this chat. MCP tools come from the expert's `tools:` (see above).
 - **Permissions are enforced by the CLI, not the prompt.** `claude` runs with `--permission-mode dontAsk` and `--allowedTools` from `permissionRules` in `lib/claude-cli.ts`: `Read`+`Edit` (Edit covers Write) on the expert's memory folder, `Read` on this chat's attachments folder, the web tools, `mcp__<server>` per MCP server; every other call is refused. Never go back to `bypassPermissions`: with it `--add-dir` is no limit and an expert can write anywhere. The CLI's working directory is an empty `$TMPDIR/expert-chat-cli` (not the app folder, which holds `.env`); keep that path stable, the CLI looks up resumable sessions by it.
 - **Attachments use Path A (Read-tool transport).** Files saved under `chats/<expert>/<chatId>.attachments/`. The chat route allows `Read` on that directory and appends `[attached image: /path]` hints to the prompt; the model uses the `Read` tool to load them. We do *not* use `--input-format stream-json` to pass content blocks. HEIC/HEIF (Mac/iPhone photos) is converted to JPEG on upload (`heic-convert`, kept out of the bundle via `serverExternalPackages`), because neither the Read tool nor Chrome can show HEIC.
+- **Answers to parts of a reply.** `QUESTIONS_SECTION` (`lib/sharedPrompt.ts`, every expert) has experts wrap questions for the user in `⟦ ⟧`; `Message` turns them into marks (`markQuestions`: a link to `#reply`, rendered as a button). Clicking a mark, or selecting any text in a reply and clicking "Reply", opens an editor; saved answers wait as chips by the input (localStorage per chat) and go out before the typed text as Markdown quotes (`> quote` + answer), so the route and the model get an ordinary user message. Anchors are found again by text (`findTextRange`, whitespace ignored) and painted with the CSS Custom Highlight API, so the memoised markdown never re-renders for them. Click handling is delegated from the messages container (`data-msg`, `data-reply-root`, `data-reply-mark`, `data-quote`).
 - **Mermaid + iCal are universal.** The chat route injects ```mermaid``` and ```ics``` instructions (`lib/sharedPrompt.ts`) into every system prompt. Don't put them in individual expert prompts.
 - **Message queue (client-only, max 3).** Sending while a reply streams puts the message in `queue` in `ChatPanel`; an effect sends the next one when `busy` turns false, so it always runs with fresh `messages`. Stop and switching chat/expert put queued text and files back into the input. Not persisted.
 - **One ChatPanel for every chat URL.** It lives in `app/(chat)/layout.tsx` and follows the URL (`usePathname`), so switching chat or expert only loads that chat, not the sidebar and everything else. A reply streaming when the user opens another chat is detached (`streamRef` in `ChatPanel`): it keeps streaming and is saved to its own chat, but no longer updates the screen or holds `busy`.

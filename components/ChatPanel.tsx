@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import ExpertSidebar, { MenuButton } from "./ExpertSidebar";
 import Message, { ToolEvent } from "./Message";
@@ -19,6 +19,19 @@ import NewExpertDialog from "./NewExpertDialog";
 import type { FileChange, MailMessage, TaskChange } from "@/lib/types";
 import MailView from "./MailView";
 import { MailIcon } from "./MailCard";
+import {
+  ReplyChip,
+  ReplyEditor,
+  findTextRange,
+  formatReplies,
+  loadReplies,
+  normalizeQuote,
+  paintHighlight,
+  replyRoot,
+  saveReplies,
+  type EditorState,
+  type Reply,
+} from "./Replies";
 import ArchiveView, { ArchiveIcon } from "./ArchiveView";
 import TasksView, { localDate } from "./TasksView";
 
@@ -229,6 +242,8 @@ interface PendingFile {
 // Sent for the user to have an expert read its unread mail: an ordinary user message, so the
 // chat route delivers the mail with it as with any other.
 const MAILBOX_MESSAGE = "Check your mailbox";
+
+const NO_REPLIES: Reply[] = [];
 
 interface QueuedMsg {
   id: string;
@@ -929,7 +944,7 @@ export default function ChatPanel() {
   );
 
   function enqueue() {
-    const text = input.trim();
+    const text = formatReplies(replies, input);
     if (!text && pending.length === 0) return;
     if (queue.length >= MAX_QUEUE) {
       showToast(`Up to ${MAX_QUEUE} messages can wait in the queue`);
@@ -937,6 +952,7 @@ export default function ChatPanel() {
     }
     setQueue((q) => [...q, { id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, text, files: pending }]);
     setInput("");
+    setReplies(() => []);
     setPending([]);
     setHistoryIndex(-1);
     draftRef.current = "";
@@ -970,7 +986,7 @@ export default function ChatPanel() {
       enqueue();
       return;
     }
-    const text = (queued ? queued.text : input).trim();
+    const text = queued ? queued.text.trim() : formatReplies(replies, input);
     const files = queued ? queued.files : pending;
     if (busy) return;
     if (!text && files.length === 0) return;
@@ -980,6 +996,8 @@ export default function ChatPanel() {
     primeAudio();
     if (!queued) {
       setInput("");
+      setReplies(() => []);
+      setReplyEditor(null);
       setHistoryIndex(-1);
       draftRef.current = "";
     }
@@ -1461,6 +1479,192 @@ export default function ChatPanel() {
     router.push(buildPath(id, id === selectedId ? currentChatId : null));
   }
 
+  // Answers to parts of a reply (see Replies.tsx), kept per chat until sent.
+  const [repliesState, setRepliesState] = useState<{ chatId: string | null; list: Reply[] }>({ chatId: null, list: [] });
+  const replies = repliesState.chatId === currentChatId ? repliesState.list : NO_REPLIES;
+  const [replyEditor, setReplyEditor] = useState<EditorState | null>(null);
+  const [selectionReply, setSelectionReply] = useState<{ msgIndex: number; quote: string; top: number; left: number } | null>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const selectionShownRef = useRef(false);
+  selectionShownRef.current = selectionReply !== null;
+
+  useEffect(() => {
+    if (repliesState.chatId !== currentChatId) {
+      setRepliesState({ chatId: currentChatId, list: currentChatId ? loadReplies(currentChatId) : [] });
+      setReplyEditor(null);
+    }
+  }, [currentChatId, repliesState.chatId]);
+
+  function setReplies(update: (list: Reply[]) => Reply[]) {
+    setRepliesState((st) => (st.chatId ? { ...st, list: update(st.list) } : st));
+  }
+
+  useEffect(() => {
+    if (repliesState.chatId) saveReplies(repliesState.chatId, repliesState.list);
+  }, [repliesState]);
+
+  useEffect(() => {
+    const ranges: Range[] = [];
+    for (const r of replies) {
+      const root = replyRoot(scrollRef.current, r.msgIndex);
+      const range = root && findTextRange(root, r.quote);
+      if (range) ranges.push(range);
+    }
+    paintHighlight("reply-answered", ranges);
+  }, [replies, messages]);
+
+  function editorWidth() {
+    return Math.min(420, contentRef.current?.clientWidth ?? 420);
+  }
+
+  function openReplyEditor(msgIndex: number, quote: string, range: Range) {
+    const box = contentRef.current;
+    if (!box) return;
+    const rect = range.getBoundingClientRect();
+    const boxRect = box.getBoundingClientRect();
+    const width = editorWidth();
+    const existing = replies.find((r) => r.msgIndex === msgIndex && normalizeQuote(r.quote) === normalizeQuote(quote));
+    setSelectionReply(null);
+    setReplyEditor({
+      msgIndex,
+      quote,
+      answer: existing?.answer ?? "",
+      replyId: existing?.id,
+      top: rect.bottom - boxRect.top + 6,
+      left: Math.max(0, Math.min(rect.left - boxRect.left, box.clientWidth - width)),
+    });
+  }
+
+  const replyEditorRef = useRef(replyEditor);
+  replyEditorRef.current = replyEditor;
+  const saveReplyFromEditor = useCallback((answer: string) => {
+    const ed = replyEditorRef.current;
+    const text = answer.trim();
+    setReplyEditor(null);
+    if (!ed || !text) return;
+    setReplies((list) =>
+      ed.replyId
+        ? list.map((r) => (r.id === ed.replyId ? { ...r, answer: text } : r))
+        : [...list, { id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, msgIndex: ed.msgIndex, quote: ed.quote, answer: text }],
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const closeReplyEditor = useCallback(() => setReplyEditor(null), []);
+
+  function scrollToRange(range: Range) {
+    const el = scrollRef.current;
+    if (!el) return;
+    stickToBottomRef.current = false;
+    const top = el.scrollTop + range.getBoundingClientRect().top - el.getBoundingClientRect().top - el.clientHeight / 3;
+    el.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    paintHighlight("reply-flash", [range]);
+    setTimeout(() => paintHighlight("reply-flash", []), 1600);
+  }
+
+  function openReply(r: Reply) {
+    const root = replyRoot(scrollRef.current, r.msgIndex);
+    const range = root && findTextRange(root, r.quote);
+    if (!range) {
+      showToast("The quoted text isn't in this chat any more");
+      return;
+    }
+    scrollToRange(range);
+    openReplyEditor(r.msgIndex, r.quote, range);
+  }
+
+  // A quote in the user's own message: back to the latest earlier reply that has the text.
+  function jumpToQuote(fromIndex: number, quote: string) {
+    for (let i = fromIndex - 1; i >= 0; i--) {
+      if (messages[i]?.role !== "assistant") continue;
+      const root = replyRoot(scrollRef.current, i);
+      const range = root && findTextRange(root, quote);
+      if (range) {
+        scrollToRange(range);
+        return;
+      }
+    }
+  }
+
+  function handleMessagesClick(e: React.MouseEvent) {
+    const target = e.target as HTMLElement;
+    const msgEl = target.closest<HTMLElement>("[data-msg]");
+    if (!msgEl) return;
+    const msgIndex = Number(msgEl.dataset.msg);
+    const mark = target.closest<HTMLElement>("[data-reply-mark]");
+    if (mark) {
+      const range = document.createRange();
+      range.selectNodeContents(mark);
+      openReplyEditor(msgIndex, normalizeQuote(mark.textContent ?? ""), range);
+      return;
+    }
+    const quote = target.closest<HTMLElement>("[data-quote]");
+    if (quote?.dataset.quote) jumpToQuote(msgIndex, quote.dataset.quote);
+  }
+
+  // Selecting text in a reply shows a "Reply" button under the selection, once the selection
+  // is done: on mouse/finger release, or after a pause for keyboard and iOS handle drags.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let pointerDown = false;
+    const evaluate = () => {
+      const sel = window.getSelection();
+      const box = contentRef.current;
+      if (!sel || sel.isCollapsed || sel.rangeCount === 0 || !box) return setSelectionReply(null);
+      const range = sel.getRangeAt(0);
+      const rootOf = (n: Node) => (n instanceof Element ? n : n.parentElement)?.closest<HTMLElement>("[data-reply-root]") ?? null;
+      const root = rootOf(range.startContainer);
+      if (!root || root !== rootOf(range.endContainer) || !box.contains(root)) return setSelectionReply(null);
+      const msgEl = root.closest<HTMLElement>("[data-msg]");
+      const quote = normalizeQuote(sel.toString());
+      if (!msgEl || !quote) return setSelectionReply(null);
+      const rect = range.getBoundingClientRect();
+      const boxRect = box.getBoundingClientRect();
+      setSelectionReply({
+        msgIndex: Number(msgEl.dataset.msg),
+        quote,
+        top: rect.bottom - boxRect.top + 6,
+        left: Math.max(0, Math.min(rect.left - boxRect.left, box.clientWidth - 90)),
+      });
+    };
+    // selectionchange also arrives just after the release, so outside a drag the button stays
+    // until the selection has settled, instead of hiding and coming back.
+    const onChange = () => {
+      clearTimeout(timer);
+      if (!pointerDown) timer = setTimeout(evaluate, 350);
+    };
+    const onDown = (e: PointerEvent) => {
+      if ((e.target as Element | null)?.closest?.("[data-selection-reply]")) return;
+      pointerDown = true;
+      // Only when the button shows: a state update on every event would render the panel.
+      if (selectionShownRef.current) setSelectionReply(null);
+    };
+    const onUp = () => {
+      if (!pointerDown) return;
+      pointerDown = false;
+      clearTimeout(timer);
+      timer = setTimeout(evaluate, 0);
+    };
+    document.addEventListener("selectionchange", onChange);
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("pointerup", onUp);
+    document.addEventListener("pointercancel", onUp);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("selectionchange", onChange);
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("pointerup", onUp);
+      document.removeEventListener("pointercancel", onUp);
+    };
+  }, []);
+
+  function replyToSelection() {
+    const sel = window.getSelection();
+    if (!selectionReply || !sel || sel.rangeCount === 0) return;
+    const range = sel.getRangeAt(0).cloneRange();
+    sel.removeAllRanges();
+    openReplyEditor(selectionReply.msgIndex, selectionReply.quote, range);
+  }
+
   function checkMailbox() {
     void send({ id: `mailbox-${Date.now()}`, text: MAILBOX_MESSAGE, files: [] });
   }
@@ -1558,7 +1762,8 @@ export default function ChatPanel() {
 
   const activeExpert = expertById(selectedId);
   const activeColors = activeExpert ? expertColorClasses(activeExpert.id, activeExpert.color) : null;
-  const assignedColors = Object.fromEntries(experts.map((e) => [e.id, e.color ?? null]));
+  // Memoised: a new object would re-render every (memoised) Message through the context.
+  const assignedColors = useMemo(() => Object.fromEntries(experts.map((e) => [e.id, e.color ?? null])), [experts]);
   const memoryHostExpert = expertById(selectedId);
 
   const tokenCount = estimateTokens(messages);
@@ -1711,8 +1916,8 @@ export default function ChatPanel() {
             )}
           </header>
 
-          <div ref={scrollRef} className="flex-1 overflow-y-auto px-3 md:px-6 py-4 md:py-6">
-            <div className="max-w-3xl mx-auto">
+          <div ref={scrollRef} onClick={handleMessagesClick} className="flex-1 overflow-y-auto px-3 md:px-6 py-4 md:py-6">
+            <div ref={contentRef} className="max-w-3xl mx-auto relative">
               {messages.length === 0 && activeExpert && activeColors && (
                 <div className="text-center mt-10 md:mt-20 animate-fade-up">
                   <div className="relative inline-block mb-6">
@@ -1743,8 +1948,8 @@ export default function ChatPanel() {
                 </div>
               )}
               {messages.map((m, i) => (
+                <div key={i} data-msg={i}>
                 <Message
-                  key={i}
                   role={m.role}
                   content={m.content}
                   expertId={m.expertId}
@@ -1769,7 +1974,33 @@ export default function ChatPanel() {
                   onEditDraftChange={setEditDraft}
                   onRegenerate={() => regenerateAt(i)}
                 />
+                </div>
               ))}
+              {selectionReply && !replyEditor && (
+                <button
+                  data-selection-reply
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={replyToSelection}
+                  className="absolute z-30 flex items-center gap-1 text-[12px] font-medium text-white bg-gradient-to-br from-accent-400 to-accent-600 hover:from-accent-300 hover:to-accent-500 px-2.5 py-1 rounded-lg shadow-elev-3 transition"
+                  style={{ top: selectionReply.top, left: selectionReply.left }}
+                >
+                  ↳ Reply
+                </button>
+              )}
+              {replyEditor && (
+                <ReplyEditor
+                  key={`${replyEditor.msgIndex}:${replyEditor.quote}`}
+                  state={replyEditor}
+                  width={editorWidth()}
+                  onSave={saveReplyFromEditor}
+                  onDelete={() => {
+                    const id = replyEditor.replyId;
+                    setReplies((list) => list.filter((r) => r.id !== id));
+                    setReplyEditor(null);
+                  }}
+                  onClose={closeReplyEditor}
+                />
+              )}
               {currentChat?.archivedAt && !busy && (
                 <div className="flex items-center gap-3 mt-2 mb-1 text-[11px] uppercase tracking-wider text-ink-500 font-semibold">
                   <span className="flex-1 h-px bg-ink-850" />
@@ -1845,6 +2076,18 @@ export default function ChatPanel() {
                   ))}
                 </div>
               )}
+              {replies.length > 0 && (
+                <div className="mb-2 flex flex-wrap gap-1.5">
+                  {replies.map((r) => (
+                    <ReplyChip
+                      key={r.id}
+                      reply={r}
+                      onOpen={() => openReply(r)}
+                      onRemove={() => setReplies((list) => list.filter((x) => x.id !== r.id))}
+                    />
+                  ))}
+                </div>
+              )}
               {pending.length > 0 && (
                 <div className="mb-2 flex flex-wrap gap-2">
                   {pending.map((p) => (
@@ -1907,10 +2150,10 @@ export default function ChatPanel() {
                     </svg>
                   </button>
                 )}
-                {(!busy || input.trim() || pending.length > 0) && (
+                {(!busy || input.trim() || pending.length > 0 || replies.length > 0) && (
                   <button
                     onClick={() => send()}
-                    disabled={(!input.trim() && pending.length === 0) || (busy && queue.length >= MAX_QUEUE)}
+                    disabled={(!input.trim() && pending.length === 0 && replies.length === 0) || (busy && queue.length >= MAX_QUEUE)}
                     className="shrink-0 w-9 h-9 rounded-xl bg-gradient-to-br from-accent-400 to-accent-600 hover:from-accent-300 hover:to-accent-500 text-white transition-all disabled:from-ink-800 disabled:to-ink-800 disabled:text-ink-600 disabled:cursor-not-allowed disabled:shadow-none flex items-center justify-center shadow-accent-glow"
                     aria-label={busy ? "Queue message" : "Send"}
                     title={busy ? (queue.length >= MAX_QUEUE ? `Queue is full (${MAX_QUEUE})` : "Queue message — sent after the reply") : undefined}

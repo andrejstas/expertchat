@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useExpertColors } from "./ExpertColors";
 import { highlight } from "./highlight";
+import { stripQuestionMarks } from "./Replies";
 
 interface SearchHit {
   expertId: string;
@@ -164,7 +165,7 @@ export default function SearchPalette({
                       <span className={`mr-1.5 text-[10px] uppercase tracking-wider ${hit.matchRole === "user" ? "text-sky-400" : "text-ink-500"}`}>
                         {hit.matchRole === "user" ? "you" : "ai"}
                       </span>
-                      {highlight(hit.snippet, query)}
+                      {highlight(stripQuestionMarks(hit.snippet), query)}
                     </div>
                   </div>
                 </button>

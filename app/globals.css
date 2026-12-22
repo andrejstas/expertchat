@@ -44,6 +44,17 @@ body {
 /* selection */
 ::selection { background: rgba(167, 139, 250, 0.35); color: #faf6ff; }
 
+/* a question the expert marked for the user to answer (⟦…⟧) */
+.reply-mark {
+  display: inline; padding: 0; margin: 0; border: 0; background: none;
+  font: inherit; color: inherit; text-align: inherit; cursor: pointer;
+  text-decoration: underline dotted rgba(167, 139, 250, 0.9);
+  text-decoration-thickness: 1.5px; text-underline-offset: 3px;
+}
+.reply-mark:hover { color: #ede5ff; text-decoration-style: solid; }
+::highlight(reply-answered) { background-color: rgba(139, 92, 246, 0.24); }
+::highlight(reply-flash) { background-color: rgba(167, 139, 250, 0.5); color: #ffffff; }
+
 /* prose styles for markdown content */
 .prose-chat { overflow-wrap: anywhere; }
 .prose-chat p { margin: 0.5rem 0; line-height: 1.65; }

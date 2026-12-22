@@ -15,6 +15,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import {
   CALENDAR_SECTION,
+  QUESTIONS_SECTION,
   DIAGRAMS_SECTION,
   formatCurrentTimeSection,
   formatMemorySection,
@@ -152,11 +153,15 @@ ${DIAGRAMS_SECTION}
 
 ${CALENDAR_SECTION}
 
-### 1d. Other experts (each expert sees all the others; shown here as one list)
+### 1d. Questions for the user (marked ⟦ ⟧, answered by quoting)
+
+${QUESTIONS_SECTION}
+
+### 1e. Other experts (each expert sees all the others; shown here as one list)
 
 ${formatOtherExpertsSection(others)}
 
-### 1e. Memory rules (only for experts with memory files; the real section also lists that expert's files with previews, and inlines files marked pinned)
+### 1f. Memory rules (only for experts with memory files; the real section also lists that expert's files with previews, and inlines files marked pinned)
 
 ${formatMemorySection("<the expert's memory folder>", [])}
 

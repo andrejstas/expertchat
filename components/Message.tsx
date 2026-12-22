@@ -1,6 +1,6 @@
 "use client";
 import { memo, useState } from "react";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
 import { isValidElement } from "react";
@@ -16,6 +16,7 @@ import MailCard from "./MailCard";
 import TasksCard from "./TasksCard";
 import ProposalsCard from "./ProposalsCard";
 import ImageLightbox from "./ImageLightbox";
+import { REPLY_HREF, UserContent, markQuestions } from "./Replies";
 import type { FileChange, MailMessage, TaskChange } from "@/lib/types";
 
 export interface ToolEvent {
@@ -31,6 +32,44 @@ interface AttachmentRefMin {
   size: number;
   mime: string;
 }
+
+// Defined once, not inline: a new component function on every render makes React remount what it
+// renders (question marks, diagrams, calendar cards), which flickers and loses a text selection.
+function markdownComponents(streaming: boolean): Components {
+  return {
+    a: ({ node, ...props }) =>
+      props.href === REPLY_HREF ? (
+        <button type="button" data-reply-mark className="reply-mark" title="Answer this">
+          {props.children}
+        </button>
+      ) : (
+        <a {...props} target="_blank" rel="noopener noreferrer" />
+      ),
+    pre: ({ children, ...props }) => {
+      // Look at the inner code element for language-ics
+      const child = Array.isArray(children) ? children[0] : children;
+      if (isValidElement(child)) {
+        const childProps: any = (child as any).props ?? {};
+        const cls = String(childProps.className ?? "");
+        const inner = childProps.children;
+        const text = typeof inner === "string"
+          ? inner
+          : Array.isArray(inner)
+            ? inner.filter((x: any) => typeof x === "string").join("")
+            : "";
+        if (cls.includes("language-ics") || /BEGIN:VCALENDAR/.test(text)) {
+          return <IcsBlock content={text.trim()} />;
+        }
+        if (cls.includes("language-mermaid")) {
+          return <MermaidBlock content={text.trim()} streaming={streaming} />;
+        }
+      }
+      return <pre {...props}>{children}</pre>;
+    },
+  };
+}
+const STREAMING_COMPONENTS = markdownComponents(true);
+const DONE_COMPONENTS = markdownComponents(false);
 
 function MessageBase({
   role,
@@ -81,6 +120,7 @@ function MessageBase({
   const colorsOf = useExpertColors();
   const colors = !isUser && expertId ? colorsOf(expertId) : null;
   const isThinking = !isUser && content === "" && (!toolEvents || toolEvents.length === 0);
+  const streaming = !!live;
 
   return (
     <div className={`flex group/msg ${isUser ? "justify-end" : "justify-start"} mb-5 animate-fade-up`}>
@@ -186,43 +226,16 @@ function MessageBase({
             ) : isUser ? (
               <div>
                 {attachments && attachments.length > 0 && <Attachments attachments={attachments} />}
-                {content && (
-                  <div className="whitespace-pre-wrap [overflow-wrap:anywhere] leading-relaxed text-[14px]">{content}</div>
-                )}
+                {content && <UserContent content={content} />}
               </div>
             ) : content ? (
-              <div className="prose-chat text-[14px]">
+              <div className="prose-chat text-[14px]" data-reply-root>
                 <ReactMarkdown
                   remarkPlugins={[remarkGfm]}
                   rehypePlugins={[rehypeHighlight]}
-                  components={{
-                    a: ({ node, ...props }) => (
-                      <a {...props} target="_blank" rel="noopener noreferrer" />
-                    ),
-                    pre: ({ children, ...props }) => {
-                      // Look at the inner code element for language-ics
-                      const child = Array.isArray(children) ? children[0] : children;
-                      if (isValidElement(child)) {
-                        const childProps: any = (child as any).props ?? {};
-                        const cls = String(childProps.className ?? "");
-                        const inner = childProps.children;
-                        const text = typeof inner === "string"
-                          ? inner
-                          : Array.isArray(inner)
-                            ? inner.filter((x: any) => typeof x === "string").join("")
-                            : "";
-                        if (cls.includes("language-ics") || /BEGIN:VCALENDAR/.test(text)) {
-                          return <IcsBlock content={text.trim()} />;
-                        }
-                        if (cls.includes("language-mermaid")) {
-                          return <MermaidBlock content={text.trim()} streaming={!!live} />;
-                        }
-                      }
-                      return <pre {...props}>{children}</pre>;
-                    },
-                  }}
+                  components={streaming ? STREAMING_COMPONENTS : DONE_COMPONENTS}
                 >
-                  {content}
+                  {markQuestions(content)}
                 </ReactMarkdown>
               </div>
             ) : (

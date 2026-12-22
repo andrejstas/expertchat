@@ -17,6 +17,9 @@ next-env.d.ts
 # Personal data — its own git repo (experts + memory)
 data/
 
+# Demo data for testing (EXPERT_CHAT_DATA_DIR=test-data)
+/test-data/
+
 # Local notes (backlog, decision log, todo)
 ideas.md
 decisions.md

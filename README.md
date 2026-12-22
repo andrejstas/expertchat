@@ -18,6 +18,7 @@ No API key and no per-token bill: it runs on the [Claude Code](https://docs.clau
 - **New expert in a minute.** Click **+**, describe what you need in two sentences, and Claude drafts the expert for you to review.
 - **Fast, even in long chats.** Follow-ups resume the CLI session, so the history comes from the prompt cache instead of being re-sent.
 - **More than text.** Mermaid diagrams, "Add to calendar" cards, and images, PDFs and text files via drag and drop.
+- **Answer in place.** Questions the expert asks are marked in its reply: click one and answer it right there. Select any other part of a reply to react to it. The answers wait by the input and go out as quotes with your message.
 - **Nothing hidden.** Thinking and tool calls stream live in a collapsible strip above each reply.
 - **The everyday basics.** Multiple chats per expert, ⌘K search across all of them, an archive for old chats, edit-and-resend, regenerate, up to 3 messages queued while a reply streams, per-chat effort, and per-expert model.
 

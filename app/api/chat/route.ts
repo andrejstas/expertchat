@@ -23,6 +23,7 @@ import { addTaskChange } from "@/lib/tasks";
 import type { TaskChange } from "@/lib/types";
 import {
   CALENDAR_SECTION,
+  QUESTIONS_SECTION,
   DIAGRAMS_SECTION,
   formatCurrentTimeSection,
   formatMemorySection,
@@ -115,6 +116,8 @@ export async function POST(req: NextRequest) {
   // Calendar events — universal for all experts. The UI renders an ICS code block
   // as a one-click "Add to Calendar" button (no scheduler, no extra services).
   systemPrompt += `\n\n${CALENDAR_SECTION}`;
+
+  systemPrompt += `\n\n${QUESTIONS_SECTION}`;
 
   if (otherExperts.length > 0) {
     systemPrompt += `\n\n${formatOtherExpertsSection(otherExperts)}`;

@@ -6,7 +6,7 @@ set -e
 cd "$(dirname "$0")/.."
 export NEXT_DIST_DIR=.next-prod
 
-# Free port 3000 from this app's own dev or old prod server. Only processes
+# Free the port from this app's own dev or old prod server. Only processes
 # running from this folder: other projects' Next.js servers stay up.
 DIR="$(pwd -P)"
 for pid in $(pgrep -f "next dev|next-server"); do
@@ -21,4 +21,4 @@ done
 if [ ! -f .next-prod/BUILD_ID ]; then
   npm run build
 fi
-exec npx next start -p 3000
+exec npx next start -p "${PORT:-3000}"

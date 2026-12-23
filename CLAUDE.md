@@ -35,6 +35,7 @@ app/
       tables, rows        # an expert's own db tables; rows: GET a page of 100, PATCH one row (user edits)
     mail/                 # mailbox for the user: GET all messages, DELETE one; summary: unread per expert + new since last look
     tasks/                # task list for the user: GET open + done in the last 7 days, POST add, PATCH edit, DELETE; summary?today=: due count
+    remote/               # GET/POST/DELETE ?expertId=&chatId=: the chat's Claude app session (lib/remoteSessions.ts)
     settings/             # GET/PATCH global settings (expert model, chime)
     attachments/
       upload, raw         # multipart upload + path-restricted file serving
@@ -68,6 +69,7 @@ components/
   ProposalsCard.tsx       # "Proposed changes" card under a reply: what its tools proposed (diffs), Approve / Reject for all of it
   HomeView.tsx            # /home (the logo in the sidebar): every expert as a card; covers the open chat like the archive
   ArchiveView.tsx         # one expert's archived chats in the main area (archive button next to "+" in the sidebar): open, restore
+  RemoteButton.tsx        # phone button in the chat header: start/stop the chat's Claude app session, link to it
   ModelPill.tsx           # model dropdown (preset list + custom id input)
   ChangesList.tsx         # "Memory changes" card under a reply: per-file +/− rows, click for the diff (bare: rows only, for ProposalsCard)
   NewExpertDialog.tsx     # "+" next to Experts: brief → Claude draft → review → create
@@ -89,6 +91,9 @@ lib/
   mailbox.ts              # the app's side of the mailbox: unread for an expert, mark read, list/delete for the user
   proposals.ts            # the app's side of proposals: one Applier per kind (file: only targets the experts tool may propose), view with diff, decide, report decisions back
   tasks.ts                # the app's side of the task list: the user's view, add/edit/delete, due count; merges tasks tool results for the reply card
+  expertSession.ts        # an expert in Claude Code with Remote Control: claude args + cwd (the app's limits, locked in every mode); plain-Node runnable
+  remoteSessions.ts       # the "Continue in the Claude app" sessions: run in tmux (`-L expert-chat`), Remote Control turned on by typing `/remote-control` (only that brings a resumed chat's history to the phone), URL read from the screen, one per chat, stopped after 4 h without screen output
+  memoryInventory.ts      # loadMemoryInventory (files + previews), runnable by plain Node for scripts/expert-session.ts
   sharedPrompt.ts         # what the app adds to every expert's prompt (diagrams, .ics, other experts, memory rules, time, mail); TIME_ZONE (EXPERT_CHAT_TIME_ZONE, else the machine's); no "@/" imports
 
 mcp/db/server.ts          # built-in "db" MCP server (node:sqlite, run as .ts by Node's type stripping)
@@ -148,6 +153,7 @@ chats/<id>/               # auto-created: <chatId>.jsonl + .attachments/ per cha
 
 - `npm run prod` — the everyday way to run it: production server on port 3000, built into `.next-prod` only when there is no build yet. Code edits show up after `npm run rebuild` (the Rebuild button in the Dev dashboard) and a restart (experts/memory are read at runtime, no rebuild needed).
 - `npm run dev` — dev server on port 3000 (hot reload, much slower). Both use port 3000; `npm run prod` stops a running dev server first.
+- `npm run expert -- <id> [--chat <chatId>]` — the expert in Claude Code with Remote Control, to go on in the Claude app; the phone button in the chat header does the same in the background (`lib/expertSession.ts` builds both): its prompt, `data/shared.md` and memory section through `--system-prompt-file`, cwd = the app's CLI folder (already trusted, so Claude Code doesn't stop to ask), memory via `--add-dir`; the app's limits (`--tools`, `dontAsk` + `permissionRules`, `--strict-mcp-config`) plus `--settings` that hold in every mode, because Shift+Tab or the phone can switch it (auto and bypass off, reads and writes outside the working directories blocked); with `--chat` a `--fork-session` of the chat's CLI session, run from the app's CLI cwd. `lib/expertSession.ts` is plain Node too, so it imports only Node-runnable modules (`.ts` extensions, no `@/`).
 - `npx tsc --noEmit` — type check (no build artifacts).
 - `npm test` — all tests, via Node's built-in runner (`node --test` finds `*.test.mjs` / `*.test.ts` anywhere outside `node_modules`). Today: `mcp/db/*.test.mjs` (the db server's rules: ownership, sharing, no raw SQL, typing, paging, dump and restore), `mcp/mail/server.test.mjs` (who sees which message, read state, restore with both servers starting at once), `mcp/tasks/server.test.mjs` (task rules, created_by, done_at, order, restore next to the mail server) and `mcp/experts/server.test.mjs` (the experts tool: reading, proposal limits, merging per reply, approval: fingerprint, outdated, all or none), against throwaway files; run them after any change to `mcp/`. New tests: name them `*.test.mjs` or `*.test.ts` and use `node:test`.
 

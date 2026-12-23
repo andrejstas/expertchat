@@ -129,6 +129,17 @@ tailscale serve --bg 3000
 
 Then open `https://<machine>.<tailnet>.ts.net` on the phone. Any other private network works too: list the name or IP address you open the app by in `EXPERT_CHAT_ALLOWED_HOSTS` (comma-separated), because the app answers only to `localhost` and `*.ts.net` by default.
 
+### In the Claude app
+
+To talk to an expert from the Claude app instead (Code tab), click the phone button in the chat's header: the chat goes on in Claude Code with [Remote Control](https://code.claude.com/docs/en/remote-control) on the computer (a new chat starts a new conversation), and the button gives you the link. It stops after 4 hours without activity, or with Stop. The button needs `tmux`. The same from a terminal:
+
+```bash
+npm run expert -- <expert id>                    # a new conversation with the expert's prompt and memory
+npm run expert -- <expert id> --chat <chat id>   # a copy of one of its chats, the chat itself stays as it is
+```
+
+From a terminal the conversation runs as long as the terminal is open (`tmux` helps); with `--chat`, type `/remote-control` once it has started, so the phone gets the chat's history. Edits to the expert's memory are allowed, anything else Claude Code asks about; the app's tools (mail, tasks, your MCP servers) aren't there.
+
 The app has no login: anyone who can reach it can read and use your experts. Keep it on your private network, never on the public internet (so no `tailscale funnel`).
 
 ## Security

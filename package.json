@@ -7,6 +7,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "expert": "node --no-warnings scripts/expert-session.ts",
     "lint": "next lint",
     "prod": "sh scripts/prod.sh",
     "rebuild": "NEXT_DIST_DIR=.next-prod next build",

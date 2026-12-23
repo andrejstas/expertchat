@@ -18,7 +18,7 @@ const ONESHOT_FLAGS = [
 // The CLI runs in an empty folder of its own, not the app's (where .env and the code are),
 // so nothing is readable by default; it must stay the same path, because the CLI keeps
 // resumable sessions per working directory.
-const CLI_CWD = path.join(os.tmpdir(), "expert-chat-cli");
+export const CLI_CWD = path.join(os.tmpdir(), "expert-chat-cli");
 
 function cliCwd(): string {
   fs.mkdirSync(CLI_CWD, { recursive: true });

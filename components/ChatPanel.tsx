@@ -7,6 +7,7 @@ import Message, { ToolEvent } from "./Message";
 import type { Activity } from "./MessageActivity";
 import type { LiveState, Stage } from "./LiveStatus";
 import MemoryPanel from "./MemoryPanel";
+import RemoteButton from "./RemoteButton";
 import SearchPalette from "./SearchPalette";
 import { expertColor, expertColorClasses, type ExpertColor } from "@/lib/expertColor";
 import EditExpertDialog from "./EditExpertDialog";
@@ -1888,6 +1889,7 @@ export default function ChatPanel() {
                       <ArchiveIcon size={15} />
                     </button>
                   )}
+                  <RemoteButton expertId={activeExpert.id} chatId={currentChat?.id ?? null} />
                   <EffortPill effort={currentEffort} onChange={changeEffort} disabled={busy} />
                   <div className="hidden md:block">
                     <ModelPill

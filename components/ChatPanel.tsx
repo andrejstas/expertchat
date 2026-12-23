@@ -870,10 +870,16 @@ export default function ChatPanel() {
         stickToBottomRef.current = false;
       }
     };
+    // Any move up unsticks, whatever caused it (wheel, trackpad, scrollbar drag): following the
+    // reply only ever moves down. Re-stick only on a move down that reaches the bottom, so a small
+    // scroll up near the bottom isn't undone by the next scroll event.
+    let lastTop = el.scrollTop;
     const onScroll = () => {
-      const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-      // Only positive direction (re-stick when the user reaches the bottom).
-      if (distanceFromBottom < 30) stickToBottomRef.current = true;
+      const top = el.scrollTop;
+      const distanceFromBottom = el.scrollHeight - top - el.clientHeight;
+      if (top < lastTop - 1) stickToBottomRef.current = false;
+      else if (top > lastTop && distanceFromBottom < 30) stickToBottomRef.current = true;
+      lastTop = top;
     };
 
     el.addEventListener("wheel", onWheel, { passive: true });

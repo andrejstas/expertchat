@@ -210,6 +210,7 @@ export default function MemoryPanel({
   };
   const visibleFiles = (data?.files ?? []).filter((f) => !q || !hits || hits.has(f.relativePath));
   for (const f of visibleFiles) grouped[f.category].push(f);
+  grouped.journal.sort((a, b) => b.name.localeCompare(a.name));
 
   return (
     <aside

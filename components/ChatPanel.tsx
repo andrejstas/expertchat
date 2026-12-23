@@ -1309,7 +1309,7 @@ export default function ChatPanel() {
     setShown((m) => [...m, { role: "assistant", content: "", expertId, toolEvents: [], timestamp: new Date().toISOString(), live }]);
 
     try {
-      const history = newMessages.map((m) => ({ role: m.role, content: m.content, timestamp: m.timestamp, mail: m.mail }));
+      const history = newMessages.map((m) => ({ role: m.role, content: m.content, attachments: m.attachments, timestamp: m.timestamp, mail: m.mail }));
       ctl = new AbortController();
       abortRef.current = ctl;
       const res = await fetch("/api/chat", {

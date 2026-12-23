@@ -281,6 +281,7 @@ export async function editMessageAt(
     role: original.role,
     content: newContent,
     timestamp: new Date().toISOString(),
+    ...(original.attachments?.length ? { attachments: original.attachments } : {}),
   };
   const truncated = [...data.messages.slice(0, atIndex), replaced];
   const { archivedAt: _, ...meta } = data.meta;
